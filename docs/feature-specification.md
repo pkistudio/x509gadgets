@@ -28,6 +28,19 @@ available through the Core document model.
 The complete object and selectable semantic substructures can be opened in an
 embedded read-only DerEditor viewer.
 
+## Browser layout
+
+The browser application uses a light desktop investigation layout inspired by
+the Certificate Gadgets viewer: document actions and navigation are grouped on
+the left, semantic details and the read-only ASN.1 viewer share the main work
+area, and local validation plus operation status remain in separate lower
+panels. This is an independent implementation and does not consume Certificate
+Gadgets source, styles, assets, or packages.
+
+Certificates and CRLs use the same menus, document list, structure tree,
+details, viewer, validation table, and export workflow. On narrow screens the
+panels stack vertically without changing document behavior.
+
 ## Local validation
 
 Validation uses only documents loaded into the current application instance.

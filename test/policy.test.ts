@@ -21,6 +21,15 @@ test('uses no forbidden PkiStudio imports or repository coupling', async () => {
   assert.doesNotMatch(source, /from ['"]@pkistudio\/dereditor\/(?:app|static|docs|manuals)/);
 });
 
+test('UI implementation does not consume Certificate Gadgets source or assets', async () => {
+  const files = [
+    ...await sourceFiles(new URL('src', root)),
+    new URL('index.html', root)
+  ];
+  const implementation = (await Promise.all(files.map((file) => readFile(file, 'utf8')))).join('\n');
+  assert.doesNotMatch(implementation, /@pkistudio\/certgadgets|github\.com\/pkistudio\/certgadgets|pkistudio\.github\.io\/certgadgets/);
+});
+
 test('application source has no remote transport and production CSP denies connections', async () => {
   const applicationSource = await readFile(new URL('src/app.ts', root), 'utf8');
   assert.doesNotMatch(applicationSource, /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/);

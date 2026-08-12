@@ -34,6 +34,7 @@ test('loads certificates and a CRL without external document requests', async ({
   await expect(objects.filter({ hasText: 'CERT' })).toHaveCount(2);
   await expect(objects.filter({ hasText: 'CRL' })).toHaveCount(1);
   await expect(page.locator('#x509Status')).toContainText('Loaded test.crl.pem as a CRL');
+  await expect(page.locator('#x509OperationLog')).toContainText('Loaded test.crl.pem as a CRL');
   await expect(page.locator('#x509CrlSearch')).toBeVisible();
   await expect(page.locator('#x509DerViewer')).toContainText('SEQUENCE');
   await expect(page.locator('#x509DerViewer').getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -63,21 +64,42 @@ test('exports the selected certificate as local PEM', async ({ page }) => {
   await openApp(page);
   await loadFixtureSet(page);
   await page.locator('.x509-object').filter({ hasText: 'leaf.pem' }).click();
+  await page.locator('#x509SaveMenuButton').click();
+  await expect(page.getByRole('menuitem', { name: 'as PEM' })).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Save PEM' }).click();
+  await page.getByRole('menuitem', { name: 'as PEM' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('leaf.pem');
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
   expect(Buffer.concat(chunks).toString('utf8')).toContain('-----BEGIN CERTIFICATE-----');
+  await expect(page.locator('#x509OperationLog')).toContainText('Saved leaf.pem locally as PEM');
+});
+
+test('keeps document menus and investigation panels reachable on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page);
+
+  await page.locator('#x509LoadMenuButton').click();
+  await expect(page.getByRole('menuitem', { name: 'from files' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'from clipboard' })).toBeVisible();
+  await expect(page.locator('.x509-browser')).toBeVisible();
+  await expect(page.locator('.x509-inspector')).toBeVisible();
+  await expect(page.locator('.x509-validation-panel')).toBeVisible();
+  await expect(page.locator('.x509-log-panel')).toBeVisible();
 });
 
 async function openApp(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.locator('.x509-toolbar strong')).toHaveText('X.509 Gadgets');
   await expect(page.locator('#x509Status')).toContainText('No remote certificate or CRL retrieval');
+  await expect(page.locator('.x509-workspace')).toBeVisible();
+  await expect(page.locator('#x509LoadMenuButton')).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('#x509About').click();
+  await expect(page.locator('#x509AboutDialog')).toContainText('Local certificate and CRL investigation tools');
+  await page.locator('#x509CloseAbout').click();
 }
 
 async function loadFixtureSet(page: Page): Promise<void> {
