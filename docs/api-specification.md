@@ -50,6 +50,11 @@ The embedded DerEditor is initialized with the package OID Resolver and
 `editable: false`. This avoids DerEditor's optional OID URL lookup and prevents
 the host from depending on viewer DOM internals.
 
+A window created by DerEditor's public **Send to** workflow is detected through
+its documented same-origin transfer parameters and initialized with
+`editable: true`. The transferred subtree is independent of the current X.509
+document.
+
 ## Compatibility
 
 Only exported TypeScript declarations and package entry points are stable.

@@ -90,6 +90,11 @@ declare module '@pkistudio/dereditor/viewer' {
   export default viewer;
 }
 
+declare module '@pkistudio/dereditor/pkistudio.ico' {
+  const iconUrl: string;
+  export default iconUrl;
+}
+
 type DerEditorOidResolver =
   | ((oid: string) => string)
   | { resolve: (oid: string) => string }

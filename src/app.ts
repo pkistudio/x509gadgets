@@ -1,5 +1,6 @@
 import { parseX509Object, type X509Document, type X509TreeNode } from './core';
-import { mountReadOnlyDerEditor } from './dereditor-adapter';
+import pkistudioIconUrl from '@pkistudio/dereditor/pkistudio.ico';
+import { mountDerEditor } from './dereditor-adapter';
 import {
   validateLocalDocuments,
   type LocalValidationResult
@@ -26,6 +27,7 @@ export type X509GadgetsAppInstance = {
 export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509GadgetsAppInstance {
   const mount = resolveMount(options.mount ?? '#app');
   const hasDerEditorTransfer = hasDerEditorTransferPayload();
+  if (!hasDerEditorTransfer) setDocumentIcon(pkistudioIconUrl);
   mount.innerHTML = appTemplate();
 
   const fileInput = query<HTMLInputElement>(mount, '#x509FileInput');
@@ -36,7 +38,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   const operationLog = query<HTMLElement>(mount, '#x509OperationLog');
   const validation = query<HTMLElement>(mount, '#x509Validation');
   const crlSearch = query<HTMLInputElement>(mount, '#x509CrlSearch');
-  const viewer = mountReadOnlyDerEditor(viewerMount);
+  const viewer = mountDerEditor(viewerMount, { editable: hasDerEditorTransfer });
   if (hasDerEditorTransfer) query<HTMLElement>(mount, '.x509-shell').classList.add('dereditor-transfer');
 
   let documents: X509Document[] = [];
@@ -376,6 +378,17 @@ function toggleMenu(menu: HTMLElement, button: HTMLButtonElement, otherMenu: HTM
 function hasDerEditorTransferPayload(): boolean {
   const search = new URL(window.location.href).searchParams;
   return search.has('subtree') || search.has('expand');
+}
+
+function setDocumentIcon(url: string): void {
+  let icon = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
+  if (!icon) {
+    icon = document.createElement('link');
+    icon.rel = 'icon';
+    icon.setAttribute('sizes', 'any');
+    document.head.append(icon);
+  }
+  icon.href = url;
 }
 
 function resolveMount(mount: string | Element): Element {

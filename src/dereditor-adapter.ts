@@ -21,16 +21,28 @@ export function bytesToHex(bytes: Uint8Array): string {
   return DerEditorCore.toLowerHexString(bytes);
 }
 
-export function mountReadOnlyDerEditor(mount: Element | ShadowRoot): DerEditorViewerInstance {
+export type MountDerEditorOptions = {
+  editable?: boolean;
+};
+
+export function mountDerEditor(
+  mount: Element | ShadowRoot,
+  options: MountDerEditorOptions = {}
+): DerEditorViewerInstance {
+  const editable = options.editable ?? false;
   const viewer = DerEditorViewer.init({
     mount,
-    editable: false,
+    editable,
     fullscreen: false,
     oidResolver: DerEditorOidResolver,
     newWindowUrl: window.location.href
   });
-  viewer.setEditable(false);
+  viewer.setEditable(editable);
   return viewer;
+}
+
+export function mountReadOnlyDerEditor(mount: Element | ShadowRoot): DerEditorViewerInstance {
+  return mountDerEditor(mount, { editable: false });
 }
 
 export { DerEditorCore, DerEditorOidResolver, DerEditorViewer };

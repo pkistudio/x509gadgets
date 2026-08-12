@@ -43,8 +43,14 @@ object closes and replaces the current object. On narrow screens the panels
 stack vertically without changing document behavior.
 
 Every semantic tree item supplies an ASN.1 representation to the embedded
-DerEditor. DerEditor's **Send to > New Window** action opens the selected ASN.1
-subtree in a standalone, read-only DerEditor view within the same local origin.
+read-only DerEditor. DerEditor's **Send to > New Window** action opens the
+selected ASN.1 subtree in a standalone editable DerEditor view within the same
+local origin, where normal DerEditor edit and save actions are available.
+
+The normal X.509 Gadgets tab uses the published
+`@pkistudio/dereditor/pkistudio.ico` package asset. A dedicated icon for the
+standalone DerEditor transfer tab remains unset until DerEditor publishes that
+icon through a stable package export.
 
 ## Local validation
 

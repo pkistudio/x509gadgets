@@ -92,7 +92,7 @@ test('renders ASN.1 for every semantic tree item', async ({ page }) => {
   }
 });
 
-test('opens a DerEditor Send to subtree in a standalone viewer window', async ({ page }) => {
+test('opens a DerEditor Send to subtree in an editable standalone viewer window', async ({ page }) => {
   await openApp(page);
   await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
 
@@ -105,6 +105,9 @@ test('opens a DerEditor Send to subtree in a standalone viewer window', async ({
   await expect(popup.locator('.x509-shell')).toHaveClass(/dereditor-transfer/);
   await expect(popup.locator('#x509DerViewer .tree')).toBeVisible();
   await expect(popup.locator('#x509DerViewer')).toContainText('Displayed Subtree');
+  await expect(popup.locator('#x509DerViewer [data-action="toggle-save-menu"]')).toBeEnabled();
+  await popup.locator('#x509DerViewer .icon[data-node-icon]').first().click();
+  await expect(popup.locator('#x509DerViewer [data-node-action="edit"]')).toBeEnabled();
   await popup.close();
 });
 
@@ -125,6 +128,7 @@ async function openApp(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.locator('.x509-toolbar strong')).toHaveText('X.509 Gadgets');
   await expect(page.locator('#x509Status')).toContainText('No remote certificate or CRL retrieval');
+  await expect(page.locator('link[rel~="icon"]')).toHaveAttribute('href', /pkistudio.*\.ico|\.ico(?:\?|$)/);
   await expect(page.locator('.x509-workspace')).toBeVisible();
   await expect(page.locator('#x509LoadMenuButton')).toHaveAttribute('aria-expanded', 'false');
   await page.locator('#x509About').click();
