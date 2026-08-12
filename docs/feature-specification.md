@@ -1,0 +1,53 @@
+# X.509 Gadgets Feature Specification
+
+## Scope
+
+X.509 Gadgets loads X.509 certificates and CRLs supplied by the user. Both
+object types support input decoding, semantic inspection, ASN.1 inspection,
+export, and local validation.
+
+Supported representations are DER/BER bytes, PEM, headerless Base64, and HEX.
+
+## Certificate behavior
+
+The application shows version, serial number, issuer, subject, validity,
+signature algorithm, public-key algorithm, extensions, and signature value.
+
+## CRL behavior
+
+The application shows version, issuer, thisUpdate, nextUpdate, signature
+algorithm, CRL extensions, and revoked-certificate entries. Each revoked entry
+shows its serial number, revocation date, and entry extensions.
+
+The UI renders at most 250 revoked entries at a time and provides serial/date
+filtering before rendering. The complete parsed entry collection remains
+available through the Core document model.
+
+## Shared ASN.1 behavior
+
+The complete object and selectable semantic substructures can be opened in an
+embedded read-only DerEditor viewer.
+
+## Local validation
+
+Validation uses only documents loaded into the current application instance.
+It covers validity dates, CRL update dates, issuer matching, signature checks
+when a local issuer certificate is available, and CRL serial-number lookup.
+
+## Network boundary
+
+X.509 Gadgets performs no network validation or document retrieval. URLs found
+inside a certificate or CRL are inert document values. The production HTML
+sets `connect-src 'none'` as a defense-in-depth control.
+
+Static JavaScript, CSS, and locally packaged OID names are application assets,
+not document retrieval. No CDN dependency is used.
+
+## Initial compatibility limits
+
+- Delta CRL and indirect CRL extensions are displayed, but base/delta merging
+  and indirect-issuer path processing are not performed automatically.
+- Signature algorithms unsupported by the active WebCrypto implementation are
+  reported as `unsupported` rather than invalid.
+- Trust anchors are user-supplied local certificates; the application does not
+  read an operating-system trust store.

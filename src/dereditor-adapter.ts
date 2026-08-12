@@ -1,0 +1,36 @@
+import DerEditorCore from '@pkistudio/dereditor/core';
+import DerEditorOidResolver from '@pkistudio/dereditor/oid-resolver';
+import DerEditorViewer, { type DerEditorViewerInstance } from '@pkistudio/dereditor/viewer';
+import type { DerEditorInput, DerEditorParsedDocument } from '@pkistudio/dereditor/core';
+
+export const derEditorVersion = DerEditorViewer.version;
+
+export function parseDerEditorInput(input: DerEditorInput, format = 'auto'): DerEditorParsedDocument {
+  return DerEditorCore.parseInput(input, { format, validateRoundTrip: true });
+}
+
+export function resolveOid(oid: string): string {
+  return DerEditorOidResolver.resolve(oid) || oid;
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  return DerEditorCore.bytesToBase64(bytes);
+}
+
+export function bytesToHex(bytes: Uint8Array): string {
+  return DerEditorCore.toLowerHexString(bytes);
+}
+
+export function mountReadOnlyDerEditor(mount: Element | ShadowRoot): DerEditorViewerInstance {
+  const viewer = DerEditorViewer.init({
+    mount,
+    editable: false,
+    fullscreen: false,
+    oidResolver: DerEditorOidResolver,
+    newWindowUrl: window.location.href
+  });
+  viewer.setEditable(false);
+  return viewer;
+}
+
+export { DerEditorCore, DerEditorOidResolver, DerEditorViewer };
