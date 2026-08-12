@@ -43,6 +43,10 @@ sets `connect-src 'none'` as a defense-in-depth control.
 Static JavaScript, CSS, and locally packaged OID names are application assets,
 not document retrieval. No CDN dependency is used.
 
+The browser acceptance suite loads certificate and CRL fixtures, exercises CRL
+filtering, performs local validation and export, verifies that DerEditor is
+read-only, and fails on unexpected external requests or browser errors.
+
 ## Initial compatibility limits
 
 - Delta CRL and indirect CRL extensions are displayed, but base/delta merging

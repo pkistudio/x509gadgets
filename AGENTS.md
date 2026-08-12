@@ -26,8 +26,12 @@ Run before handing off code changes:
 npm test
 npm run check
 npm run build
+npm run test:e2e
 npm run pack:dry-run
 ```
+
+Run `npm run test:e2e:install` once on a new development machine before the
+browser suite. Build the production output before running E2E tests.
 
 ## Conventions
 

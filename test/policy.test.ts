@@ -39,6 +39,28 @@ test('lockfile contains no additional PkiStudio package', async () => {
   assert.deepEqual(installed, ['node_modules/@pkistudio/dereditor']);
 });
 
+test('CI runs browser coverage without checking out another PkiStudio repository', async () => {
+  const workflow = await readFile(new URL('.github/workflows/ci.yml', root), 'utf8');
+  assert.match(workflow, /actions\/checkout@v6/);
+  assert.match(workflow, /playwright install --with-deps chromium/);
+  assert.match(workflow, /npm run test:e2e/);
+  assert.doesNotMatch(workflow, /pkistudio\/(?:certgadgets|pkistudiojs|dereditor)/i);
+});
+
+test('Pages deploys the validated dist artifact from main with least privileges', async () => {
+  const workflow = await readFile(new URL('.github/workflows/pages.yml', root), 'utf8');
+  assert.match(workflow, /branches: \[main\]/);
+  assert.match(workflow, /contents: read/);
+  assert.match(workflow, /pages: write/);
+  assert.match(workflow, /id-token: write/);
+  assert.match(workflow, /actions\/configure-pages@v6/);
+  assert.match(workflow, /actions\/upload-pages-artifact@v5/);
+  assert.match(workflow, /path: dist/);
+  assert.match(workflow, /actions\/deploy-pages@v5/);
+  assert.match(workflow, /connect-src 'none'/);
+  assert.doesNotMatch(workflow, /pkistudio\/(?:certgadgets|pkistudiojs|dereditor)/i);
+});
+
 async function sourceFiles(directory: URL): Promise<URL[]> {
   const entries = await readdir(directory, { withFileTypes: true });
   const files: URL[] = [];

@@ -65,6 +65,10 @@ const app = initX509Gadgets({ mount: '#app' });
 app.loadObject(certificateBytes, 'certificate.der');
 ```
 
+The same production build is deployed to GitHub Pages after validation on
+`main`. The first deployment requires the repository's Pages source to be set
+to **GitHub Actions**; see [the deployment guide](docs/deployment.md).
+
 ## Development
 
 ```sh
@@ -72,16 +76,20 @@ npm install
 npm test
 npm run check
 npm run build
+npm run test:e2e:install
+npm run test:e2e
 npm run pack:dry-run
 ```
 
 Use `npm run dev` during development or `npm run preview` to test the production
-build locally.
+build locally. Install the Chromium test browser once, then use
+`npm run verify:browser` to rebuild and run the browser acceptance suite.
 
 See [the feature specification](docs/feature-specification.md),
 [API specification](docs/api-specification.md), and
 [dependency policy](docs/dependency-policy.md) for the stable boundaries. The
-[user guide](docs/user-guide.md) describes certificate and CRL workflows.
+[user guide](docs/user-guide.md) describes certificate and CRL workflows, and
+[deployment guide](docs/deployment.md) covers the static Pages release.
 
 ## License
 

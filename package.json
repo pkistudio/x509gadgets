@@ -43,6 +43,9 @@
     "preview": "vite preview --host 0.0.0.0",
     "check": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install --with-deps chromium",
+    "verify:browser": "npm run build && npm run test:e2e",
     "pack:dry-run": "npm pack --dry-run",
     "verify": "npm test && npm run check && npm run build && npm run pack:dry-run"
   },
@@ -65,6 +68,7 @@
     "pkijs": "3.4.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "@types/node": "24.0.0",
     "tsx": "4.23.12",
     "typescript": "5.9.2",
