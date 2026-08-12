@@ -4,10 +4,11 @@
 
 Use **Load > from files**, drag files onto the application, or use **Load >
 from clipboard** for PEM, Base64, or HEX text. Multiple certificate and CRL
-files can be loaded into the same local session.
+input formats use the same local workflow. Loading another file closes and
+replaces the current document.
 
-The Objects pane marks each item as `CERT` or `CRL`. Selecting an object opens
-its semantic structure, details, and complete read-only ASN.1 representation.
+The left pane shows the current certificate or CRL as one semantic structure
+tree. Selecting any item opens its details and a read-only ASN.1 representation.
 
 ## Certificates
 
@@ -23,10 +24,10 @@ currently rendered CRL entry set.
 
 ## Local validation
 
-Load issuer certificates, target certificates, and CRLs, then choose
-**Validate locally**. The application checks dates, selects issuer certificates
-using local names and key identifiers, verifies supported signatures, and
-looks up certificate serial numbers in matching local CRLs.
+Choose **Validate locally** to run checks that can be completed from the current
+certificate or CRL. Date and update-window checks run directly. Checks that
+require a separate issuer, certificate, or CRL report the missing local input;
+they never retrieve it.
 
 An informational result means required local input is absent. It does not cause
 the application to retrieve that input.

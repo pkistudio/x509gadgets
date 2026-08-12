@@ -193,6 +193,17 @@ function buildCertificateTree(
   certificate: Certificate,
   fields: X509Detail[]
 ): X509TreeNode {
+  const tbsBytes = new Uint8Array(certificate.tbsView);
+  const fieldBytes: Record<string, Uint8Array> = {
+    Version: tbsBytes,
+    'Serial Number': berBytes(certificate.serialNumber),
+    Subject: schemaBytes(certificate.subject),
+    Issuer: schemaBytes(certificate.issuer),
+    'Not Before': schemaBytes(certificate.notBefore),
+    'Not After': schemaBytes(certificate.notAfter),
+    'Public Key Algorithm': schemaBytes(certificate.subjectPublicKeyInfo.algorithm),
+    'Signature Algorithm': schemaBytes(certificate.signatureAlgorithm)
+  };
   return {
     id: createId('node'),
     kind: 'document',
@@ -201,21 +212,34 @@ function buildCertificateTree(
     bytes: document.bytes,
     details: fields,
     children: [
-      sectionNode('Certificate Fields', fields),
-      extensionSection(document.extensions),
+      sectionNode('Certificate Fields', fields, tbsBytes, fieldBytes),
+      extensionSection(document.extensions, tbsBytes),
       {
         id: createId('node'),
         kind: 'section',
         label: 'TBSCertificate',
-        bytes: new Uint8Array(certificate.tbsView),
+        bytes: tbsBytes,
         children: []
       },
-      fieldNode('Signature Value', bytesToHex(new Uint8Array(certificate.signatureValue.valueBlock.valueHexView)))
+      fieldNode(
+        'Signature Value',
+        bytesToHex(new Uint8Array(certificate.signatureValue.valueBlock.valueHexView)),
+        berBytes(certificate.signatureValue)
+      )
     ]
   };
 }
 
 function buildCrlTree(document: X509CrlDocument, crl: CertificateRevocationList, fields: X509Detail[]): X509TreeNode {
+  const tbsBytes = new Uint8Array(crl.tbsView);
+  const fieldBytes: Record<string, Uint8Array> = {
+    Version: tbsBytes,
+    Issuer: schemaBytes(crl.issuer),
+    'This Update': schemaBytes(crl.thisUpdate),
+    'Next Update': crl.nextUpdate ? schemaBytes(crl.nextUpdate) : tbsBytes,
+    'Revoked Certificates': tbsBytes,
+    'Signature Algorithm': schemaBytes(crl.signatureAlgorithm)
+  };
   const revokedChildren = document.revokedCertificates.map((entry) => ({
     id: createId('node'),
     kind: 'revoked-entry' as const,
@@ -237,22 +261,27 @@ function buildCrlTree(document: X509CrlDocument, crl: CertificateRevocationList,
     bytes: document.bytes,
     details: fields,
     children: [
-      sectionNode('CRL Fields', fields),
-      extensionSection(document.extensions),
+      sectionNode('CRL Fields', fields, tbsBytes, fieldBytes),
+      extensionSection(document.extensions, tbsBytes),
       {
         id: createId('node'),
         kind: 'section',
         label: `Revoked Certificates (${revokedChildren.length})`,
+        bytes: tbsBytes,
         children: revokedChildren
       },
       {
         id: createId('node'),
         kind: 'section',
         label: 'TBSCertList',
-        bytes: new Uint8Array(crl.tbsView),
+        bytes: tbsBytes,
         children: []
       },
-      fieldNode('Signature Value', bytesToHex(new Uint8Array(crl.signatureValue.valueBlock.valueHexView)))
+      fieldNode(
+        'Signature Value',
+        bytesToHex(new Uint8Array(crl.signatureValue.valueBlock.valueHexView)),
+        berBytes(crl.signatureValue)
+      )
     ]
   };
 }
@@ -295,21 +324,28 @@ function jsonReplacer(key: string, value: unknown): unknown {
   return value;
 }
 
-function sectionNode(label: string, details: X509Detail[]): X509TreeNode {
+function sectionNode(
+  label: string,
+  details: X509Detail[],
+  bytes: Uint8Array,
+  fieldBytes: Readonly<Record<string, Uint8Array>>
+): X509TreeNode {
   return {
     id: createId('node'),
     kind: 'section',
     label,
+    bytes,
     details,
-    children: details.map((detail) => fieldNode(detail.label, detail.value))
+    children: details.map((detail) => fieldNode(detail.label, detail.value, fieldBytes[detail.label] ?? bytes))
   };
 }
 
-function extensionSection(extensions: X509ExtensionView[]): X509TreeNode {
+function extensionSection(extensions: X509ExtensionView[], bytes: Uint8Array): X509TreeNode {
   return {
     id: createId('node'),
     kind: 'section',
     label: `Extensions (${extensions.length})`,
+    bytes,
     children: extensions.map(extensionNode)
   };
 }
@@ -330,8 +366,8 @@ function extensionNode(extension: X509ExtensionView): X509TreeNode {
   };
 }
 
-function fieldNode(label: string, value: string): X509TreeNode {
-  return { id: createId('node'), kind: 'field', label, value, details: [{ label, value }], children: [] };
+function fieldNode(label: string, value: string, bytes?: Uint8Array): X509TreeNode {
+  return { id: createId('node'), kind: 'field', label, value, bytes, details: [{ label, value }], children: [] };
 }
 
 function emptyTree(): X509TreeNode {
@@ -383,6 +419,10 @@ function integerHex(integer: { valueBlock: { valueHexView: ArrayBufferView } }):
 
 function schemaBytes(value: { toSchema: (...args: never[]) => { toBER: (sizeOnly?: boolean) => ArrayBuffer } }): Uint8Array {
   return new Uint8Array(value.toSchema().toBER(false));
+}
+
+function berBytes(value: { toBER: (sizeOnly?: boolean) => ArrayBuffer }): Uint8Array {
+  return new Uint8Array(value.toBER(false));
 }
 
 function formatDate(date: Date): string {

@@ -37,15 +37,21 @@ area, and local validation plus operation status remain in separate lower
 panels. This is an independent implementation and does not consume Certificate
 Gadgets source, styles, assets, or packages.
 
-Certificates and CRLs use the same menus, document list, structure tree,
-details, viewer, validation table, and export workflow. On narrow screens the
-panels stack vertically without changing document behavior.
+Certificates and CRLs use the same menus, single current-document structure
+tree, details, viewer, validation table, and export workflow. Loading another
+object closes and replaces the current object. On narrow screens the panels
+stack vertically without changing document behavior.
+
+Every semantic tree item supplies an ASN.1 representation to the embedded
+DerEditor. DerEditor's **Send to > New Window** action opens the selected ASN.1
+subtree in a standalone, read-only DerEditor view within the same local origin.
 
 ## Local validation
 
-Validation uses only documents loaded into the current application instance.
-It covers validity dates, CRL update dates, issuer matching, signature checks
-when a local issuer certificate is available, and CRL serial-number lookup.
+Validation uses only the current browser document or documents explicitly
+passed to the reusable Validation API. It covers validity dates, CRL update
+dates, issuer matching, signature checks when a local issuer certificate is
+available, and CRL serial-number lookup.
 
 ## Network boundary
 

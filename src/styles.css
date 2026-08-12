@@ -120,19 +120,16 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .x509-submenu button { width: 100%; text-align: left; }
 
 .x509-browser-body {
-  display: grid;
+  display: block;
   flex: 1 1 auto;
-  grid-template-rows: minmax(92px, auto) minmax(180px, 1fr);
   min-height: 0;
   overflow: hidden;
 }
 
-.x509-objects, .x509-structure { min-width: 0; min-height: 0; overflow: auto; }
-.x509-objects { max-height: 190px; border-bottom: 1px solid var(--border); }
-.x509-structure { display: flex; flex-direction: column; }
+.x509-structure { display: flex; width: 100%; height: 100%; min-width: 0; min-height: 0; flex-direction: column; overflow: auto; }
 .x509-structure > header { position: sticky; top: 0; z-index: 2; background: var(--chrome); }
 
-.x509-objects h2, .x509-structure h2 {
+.x509-structure h2 {
   margin: 0;
   padding: 5px 8px;
   color: var(--muted);
@@ -144,35 +141,10 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   text-transform: uppercase;
 }
 
-.x509-object {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 7px;
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid #edf0f3;
-  border-radius: 0;
-  padding: 6px 8px;
-  text-align: left;
-}
-
-.x509-object.selected, .x509-tree-row.selected {
+.x509-tree-row.selected {
   border-color: var(--selection-border);
   background: var(--selection);
 }
-
-.x509-object-kind {
-  align-self: start;
-  border: 1px solid #8ca2ba;
-  border-radius: 2px;
-  padding: 1px 4px;
-  color: #264b70;
-  background: #e6f1fb;
-  font: 700 10px Consolas, "Courier New", monospace;
-}
-
-.x509-object strong, .x509-object small { display: block; overflow: hidden; text-overflow: ellipsis; }
-.x509-object small { margin-top: 2px; color: var(--muted); font-size: 11px; }
 
 .x509-search {
   width: calc(100% - 12px);
@@ -279,6 +251,32 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .x509-about-dialog strong { font-size: 16px; }
 .x509-about-dialog p { margin: 0; color: var(--muted); line-height: 1.45; }
 .x509-about-dialog section > div { display: flex; justify-content: flex-end; margin-top: 8px; }
+
+.x509-shell.dereditor-transfer {
+  display: block;
+  padding: 0;
+  background: #fff;
+}
+
+.x509-shell.dereditor-transfer > .x509-toolbar,
+.x509-shell.dereditor-transfer > .x509-validation-panel,
+.x509-shell.dereditor-transfer > .x509-log-panel,
+.x509-shell.dereditor-transfer .x509-browser,
+.x509-shell.dereditor-transfer .x509-detail,
+.x509-shell.dereditor-transfer .x509-viewer-divider {
+  display: none;
+}
+
+.x509-shell.dereditor-transfer > .x509-workspace,
+.x509-shell.dereditor-transfer .x509-inspector,
+.x509-shell.dereditor-transfer .x509-viewer {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+}
 
 @media (max-width: 820px) {
   body { overflow: auto; }

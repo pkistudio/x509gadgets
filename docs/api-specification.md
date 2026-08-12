@@ -41,6 +41,11 @@ Certificate and CRL signatures are verified through PKIjs and WebCrypto.
 instance exposes loaded documents, selection, loading, validation, and close
 operations.
 
+The browser instance retains at most one current document. Calling
+`loadObject()` again closes and replaces the previous document. Multi-document
+relationship checks remain available through the UI-independent
+`validateLocalDocuments(documents)` API.
+
 The embedded DerEditor is initialized with the package OID Resolver and
 `editable: false`. This avoids DerEditor's optional OID URL lookup and prevents
 the host from depending on viewer DOM internals.

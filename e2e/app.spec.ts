@@ -20,21 +20,22 @@ test.afterEach(async ({ page }) => {
   expect(pageErrors.get(page)).toEqual([]);
 });
 
-test('loads certificates and a CRL without external document requests', async ({ page }) => {
+test('replaces the current document on load without external requests', async ({ page }) => {
   const externalRequests: string[] = [];
   page.on('request', (request) => {
     if (!request.url().startsWith('http://127.0.0.1:4173/')) externalRequests.push(request.url());
   });
 
   await openApp(page);
-  await loadFixtureSet(page);
+  await loadFixture(page, 'ca.pem', CA_CERTIFICATE_PEM);
+  await expect(page.locator('#x509Tree')).toContainText('X509 Gadgets Test CA');
+  await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
 
-  const objects = page.locator('.x509-object');
-  await expect(objects).toHaveCount(3);
-  await expect(objects.filter({ hasText: 'CERT' })).toHaveCount(2);
-  await expect(objects.filter({ hasText: 'CRL' })).toHaveCount(1);
-  await expect(page.locator('#x509Status')).toContainText('Loaded test.crl.pem as a CRL');
-  await expect(page.locator('#x509OperationLog')).toContainText('Loaded test.crl.pem as a CRL');
+  await expect(page.locator('#x509Status')).toContainText('Closed ca.pem and loaded test.crl.pem as a CRL');
+  await expect(page.locator('#x509OperationLog')).toContainText('Closed ca.pem and loaded test.crl.pem as a CRL');
+  await expect(page.locator('#x509Tree')).not.toContainText('ca.pem');
+  await expect(page.locator('#x509ObjectList')).toHaveCount(0);
+  await expect(page.getByText('Documents', { exact: true })).toHaveCount(0);
   await expect(page.locator('#x509CrlSearch')).toBeVisible();
   await expect(page.locator('#x509DerViewer')).toContainText('SEQUENCE');
   await expect(page.locator('#x509DerViewer').getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -45,7 +46,7 @@ test('loads certificates and a CRL without external document requests', async ({
 
 test('filters CRL entries and validates only locally loaded objects', async ({ page }) => {
   await openApp(page);
-  await loadFixtureSet(page);
+  await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
 
   const search = page.locator('#x509CrlSearch');
   await search.fill('1000');
@@ -55,15 +56,13 @@ test('filters CRL entries and validates only locally loaded objects', async ({ p
 
   await page.getByRole('button', { name: 'Validate locally' }).click();
   await expect(page.locator('#x509Validation')).toContainText('CRL signature');
-  await expect(page.locator('#x509Validation')).toContainText('Signature verified with ca.pem');
-  await expect(page.locator('#x509Validation')).toContainText('Serial 1000 is present in test.crl.pem');
+  await expect(page.locator('#x509Validation')).toContainText('No locally loaded CRL issuer certificate');
   await expect(page.locator('#x509Status')).toContainText('Completed');
 });
 
 test('exports the selected certificate as local PEM', async ({ page }) => {
   await openApp(page);
-  await loadFixtureSet(page);
-  await page.locator('.x509-object').filter({ hasText: 'leaf.pem' }).click();
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
   await page.locator('#x509SaveMenuButton').click();
   await expect(page.getByRole('menuitem', { name: 'as PEM' })).toBeVisible();
 
@@ -76,6 +75,37 @@ test('exports the selected certificate as local PEM', async ({ page }) => {
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
   expect(Buffer.concat(chunks).toString('utf8')).toContain('-----BEGIN CERTIFICATE-----');
   await expect(page.locator('#x509OperationLog')).toContainText('Saved leaf.pem locally as PEM');
+});
+
+test('renders ASN.1 for every semantic tree item', async ({ page }) => {
+  await openApp(page);
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
+
+  const treeItems = page.locator('#x509Tree .x509-tree-row');
+  await expect(treeItems.first()).toBeVisible();
+  const count = await treeItems.count();
+  expect(count).toBeGreaterThan(8);
+  for (let index = 0; index < count; index += 1) {
+    await treeItems.nth(index).click();
+    await expect(page.locator('#x509DerViewer .tree')).toBeVisible();
+    await expect(page.locator('#x509DerViewer')).toContainText('read-only');
+  }
+});
+
+test('opens a DerEditor Send to subtree in a standalone viewer window', async ({ page }) => {
+  await openApp(page);
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
+
+  await page.locator('#x509DerViewer .icon[data-node-icon]').first().click();
+  await page.locator('#x509DerViewer [data-node-action="send-to"]').click();
+  const popupPromise = page.waitForEvent('popup');
+  await page.locator('#x509DerViewer [data-node-action="send-new-window"]').click();
+  const popup = await popupPromise;
+  await popup.waitForLoadState('domcontentloaded');
+  await expect(popup.locator('.x509-shell')).toHaveClass(/dereditor-transfer/);
+  await expect(popup.locator('#x509DerViewer .tree')).toBeVisible();
+  await expect(popup.locator('#x509DerViewer')).toContainText('Displayed Subtree');
+  await popup.close();
 });
 
 test('keeps document menus and investigation panels reachable on a narrow screen', async ({ page }) => {
@@ -102,10 +132,10 @@ async function openApp(page: Page): Promise<void> {
   await page.locator('#x509CloseAbout').click();
 }
 
-async function loadFixtureSet(page: Page): Promise<void> {
-  await page.locator('#x509FileInput').setInputFiles([
-    { name: 'ca.pem', mimeType: 'application/x-pem-file', buffer: Buffer.from(CA_CERTIFICATE_PEM) },
-    { name: 'leaf.pem', mimeType: 'application/x-pem-file', buffer: Buffer.from(REVOKED_CERTIFICATE_PEM) },
-    { name: 'test.crl.pem', mimeType: 'application/x-pem-file', buffer: Buffer.from(TEST_CRL_PEM) }
-  ]);
+async function loadFixture(page: Page, name: string, pem: string): Promise<void> {
+  await page.locator('#x509FileInput').setInputFiles({
+    name,
+    mimeType: 'application/x-pem-file',
+    buffer: Buffer.from(pem)
+  });
 }
