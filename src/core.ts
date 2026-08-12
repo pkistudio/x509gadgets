@@ -1,0 +1,409 @@
+import {
+  Certificate,
+  CertificateRevocationList,
+  type Extension,
+  type RelativeDistinguishedNames,
+  type RevokedCertificate
+} from 'pkijs';
+import {
+  bytesToBase64,
+  bytesToHex,
+  derEditorVersion,
+  parseDerEditorInput,
+  resolveOid
+} from './dereditor-adapter';
+import { registerDocumentInternal } from './internal';
+import type {
+  X509CertificateDocument,
+  X509CrlDocument,
+  X509Detail,
+  X509Document,
+  X509ExtensionView,
+  X509ObjectKind,
+  X509RevokedEntry,
+  X509TreeNode
+} from './model';
+import { X509GADGETS_VERSION } from './version';
+
+export type ParseX509ObjectOptions = {
+  sourceName?: string;
+  format?: 'auto' | 'der' | 'ber' | 'pem' | 'base64' | 'headerless-pem' | 'hex';
+  kind?: X509ObjectKind;
+};
+
+export type X509GadgetsCoreApi = {
+  readonly version: string;
+  readonly derEditorVersion: string;
+  parseX509Object: typeof parseX509Object;
+  toPem: typeof toPem;
+  toHex: typeof bytesToHex;
+  toBase64: typeof bytesToBase64;
+};
+
+export const X509GadgetsCore: X509GadgetsCoreApi = {
+  version: X509GADGETS_VERSION,
+  derEditorVersion,
+  parseX509Object,
+  toPem,
+  toHex: bytesToHex,
+  toBase64: bytesToBase64
+};
+
+export function parseX509Object(
+  input: string | Uint8Array | ArrayBuffer | ArrayBufferView,
+  options: ParseX509ObjectOptions = {}
+): X509Document {
+  const der = parseDerEditorInput(input, options.format ?? 'auto');
+  const bytes = new Uint8Array(der.bytes);
+  const hintedKind = options.kind ?? detectPemKind(typeof input === 'string' ? input : '');
+  const kind = hintedKind ?? detectAsn1Kind(der);
+  const sourceName = options.sourceName ?? (kind === 'certificate' ? 'certificate.der' : 'crl.der');
+  const semantic = kind === 'certificate'
+    ? Certificate.fromBER(copyArrayBuffer(bytes))
+    : CertificateRevocationList.fromBER(copyArrayBuffer(bytes));
+  const document = kind === 'certificate'
+    ? createCertificateDocument(semantic as Certificate, der.format, bytes, sourceName)
+    : createCrlDocument(semantic as CertificateRevocationList, der.format, bytes, sourceName);
+  registerDocumentInternal(document, { der, semantic });
+  return document;
+}
+
+export function toPem(documentOrBytes: X509Document | Uint8Array, kind?: X509ObjectKind): string {
+  const bytes = documentOrBytes instanceof Uint8Array ? documentOrBytes : documentOrBytes.bytes;
+  const resolvedKind = documentOrBytes instanceof Uint8Array ? kind : documentOrBytes.kind;
+  if (!resolvedKind) throw new Error('Object kind is required when converting raw bytes to PEM.');
+  const label = resolvedKind === 'certificate' ? 'CERTIFICATE' : 'X509 CRL';
+  const base64 = bytesToBase64(bytes);
+  const lines = base64.match(/.{1,64}/g) ?? [];
+  return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`;
+}
+
+function detectPemKind(text: string): X509ObjectKind | undefined {
+  if (/-----BEGIN (?:X509 |X\.509 )?CRL-----/i.test(text)) return 'crl';
+  if (/-----BEGIN (?:X509 )?CERTIFICATE-----/i.test(text)) return 'certificate';
+  return undefined;
+}
+
+function detectAsn1Kind(der: ReturnType<typeof parseDerEditorInput>): X509ObjectKind {
+  const root = der.nodes[0];
+  const tbs = root?.children[0];
+  if (!root || root.tagClass !== 0 || root.tagNumber !== 16 || root.children.length !== 3 || !tbs) {
+    throw new Error('Input is not an X.509 Certificate or CertificateList structure.');
+  }
+  const children = tbs.children;
+  let index = 0;
+  if (children[index]?.tagClass === 2 && children[index]?.tagNumber === 0) index += 1;
+  if (children[index]?.tagClass === 0 && children[index]?.tagNumber === 2) {
+    const afterIssuer = children[index + 3];
+    if (afterIssuer?.tagClass === 0 && afterIssuer.tagNumber === 16) return 'certificate';
+  }
+  index = children[0]?.tagClass === 0 && children[0]?.tagNumber === 2 ? 1 : 0;
+  const thisUpdate = children[index + 2];
+  if (thisUpdate?.tagClass === 0 && (thisUpdate.tagNumber === 23 || thisUpdate.tagNumber === 24)) return 'crl';
+  throw new Error('Unable to distinguish an X.509 Certificate from a CertificateList.');
+}
+
+function createCertificateDocument(
+  certificate: Certificate,
+  format: string,
+  bytes: Uint8Array,
+  sourceName: string
+): X509CertificateDocument {
+  const subject = formatRdn(certificate.subject);
+  const issuer = formatRdn(certificate.issuer);
+  const serialNumber = integerHex(certificate.serialNumber);
+  const extensions = createExtensionViews(certificate.extensions ?? []);
+  const fields: X509Detail[] = [
+    { label: 'Version', value: `v${certificate.version + 1}` },
+    { label: 'Serial Number', value: serialNumber },
+    { label: 'Subject', value: subject },
+    { label: 'Issuer', value: issuer },
+    { label: 'Not Before', value: formatDate(certificate.notBefore.value) },
+    { label: 'Not After', value: formatDate(certificate.notAfter.value) },
+    { label: 'Public Key Algorithm', value: algorithmName(certificate.subjectPublicKeyInfo.algorithm.algorithmId) },
+    { label: 'Signature Algorithm', value: algorithmName(certificate.signatureAlgorithm.algorithmId) }
+  ];
+  const document: X509CertificateDocument = {
+    id: createId('certificate'),
+    kind: 'certificate',
+    sourceName,
+    format,
+    title: findCommonName(certificate.subject) || subject || sourceName,
+    size: bytes.byteLength,
+    loadedAt: new Date(),
+    bytes,
+    pem: toPem(bytes, 'certificate'),
+    issuer,
+    signatureAlgorithm: algorithmName(certificate.signatureAlgorithm.algorithmId),
+    extensions,
+    tree: emptyTree(),
+    subject,
+    serialNumber,
+    version: certificate.version + 1,
+    notBefore: certificate.notBefore.value,
+    notAfter: certificate.notAfter.value,
+    publicKeyAlgorithm: algorithmName(certificate.subjectPublicKeyInfo.algorithm.algorithmId)
+  };
+  document.tree = buildCertificateTree(document, certificate, fields);
+  return document;
+}
+
+function createCrlDocument(
+  crl: CertificateRevocationList,
+  format: string,
+  bytes: Uint8Array,
+  sourceName: string
+): X509CrlDocument {
+  const issuer = formatRdn(crl.issuer);
+  const revokedCertificates = (crl.revokedCertificates ?? []).map(createRevokedEntry);
+  const extensions = createExtensionViews(crl.crlExtensions?.extensions ?? []);
+  const fields: X509Detail[] = [
+    { label: 'Version', value: `v${crl.version + 1}` },
+    { label: 'Issuer', value: issuer },
+    { label: 'This Update', value: formatDate(crl.thisUpdate.value) },
+    { label: 'Next Update', value: crl.nextUpdate ? formatDate(crl.nextUpdate.value) : 'Not present' },
+    { label: 'Revoked Certificates', value: String(revokedCertificates.length) },
+    { label: 'Signature Algorithm', value: algorithmName(crl.signatureAlgorithm.algorithmId) }
+  ];
+  const document: X509CrlDocument = {
+    id: createId('crl'),
+    kind: 'crl',
+    sourceName,
+    format,
+    title: `${issuer || sourceName} CRL`,
+    size: bytes.byteLength,
+    loadedAt: new Date(),
+    bytes,
+    pem: toPem(bytes, 'crl'),
+    issuer,
+    signatureAlgorithm: algorithmName(crl.signatureAlgorithm.algorithmId),
+    extensions,
+    tree: emptyTree(),
+    version: crl.version + 1,
+    thisUpdate: crl.thisUpdate.value,
+    nextUpdate: crl.nextUpdate?.value,
+    revokedCertificates
+  };
+  document.tree = buildCrlTree(document, crl, fields);
+  return document;
+}
+
+function buildCertificateTree(
+  document: X509CertificateDocument,
+  certificate: Certificate,
+  fields: X509Detail[]
+): X509TreeNode {
+  return {
+    id: createId('node'),
+    kind: 'document',
+    label: document.title,
+    value: 'Certificate',
+    bytes: document.bytes,
+    details: fields,
+    children: [
+      sectionNode('Certificate Fields', fields),
+      extensionSection(document.extensions),
+      {
+        id: createId('node'),
+        kind: 'section',
+        label: 'TBSCertificate',
+        bytes: new Uint8Array(certificate.tbsView),
+        children: []
+      },
+      fieldNode('Signature Value', bytesToHex(new Uint8Array(certificate.signatureValue.valueBlock.valueHexView)))
+    ]
+  };
+}
+
+function buildCrlTree(document: X509CrlDocument, crl: CertificateRevocationList, fields: X509Detail[]): X509TreeNode {
+  const revokedChildren = document.revokedCertificates.map((entry) => ({
+    id: createId('node'),
+    kind: 'revoked-entry' as const,
+    label: entry.serialNumber,
+    value: formatDate(entry.revocationDate),
+    bytes: entry.bytes,
+    details: [
+      { label: 'Serial Number', value: entry.serialNumber },
+      { label: 'Revocation Date', value: formatDate(entry.revocationDate) },
+      ...entry.extensions.map((extension) => ({ label: extension.name, value: extension.value }))
+    ],
+    children: entry.extensions.map(extensionNode)
+  }));
+  return {
+    id: createId('node'),
+    kind: 'document',
+    label: document.title,
+    value: 'CRL',
+    bytes: document.bytes,
+    details: fields,
+    children: [
+      sectionNode('CRL Fields', fields),
+      extensionSection(document.extensions),
+      {
+        id: createId('node'),
+        kind: 'section',
+        label: `Revoked Certificates (${revokedChildren.length})`,
+        children: revokedChildren
+      },
+      {
+        id: createId('node'),
+        kind: 'section',
+        label: 'TBSCertList',
+        bytes: new Uint8Array(crl.tbsView),
+        children: []
+      },
+      fieldNode('Signature Value', bytesToHex(new Uint8Array(crl.signatureValue.valueBlock.valueHexView)))
+    ]
+  };
+}
+
+function createRevokedEntry(entry: RevokedCertificate): X509RevokedEntry {
+  return {
+    serialNumber: integerHex(entry.userCertificate),
+    revocationDate: entry.revocationDate.value,
+    extensions: createExtensionViews(entry.crlEntryExtensions?.extensions ?? []),
+    bytes: schemaBytes(entry)
+  };
+}
+
+function createExtensionViews(extensions: Extension[]): X509ExtensionView[] {
+  return extensions.map((extension) => ({
+    oid: extension.extnID,
+    name: resolveOid(extension.extnID),
+    critical: extension.critical,
+    value: describeExtension(extension),
+    bytes: schemaBytes(extension)
+  }));
+}
+
+function describeExtension(extension: Extension): string {
+  const parsed = extension.parsedValue;
+  if (!parsed) return bytesToHex(new Uint8Array(extension.extnValue.valueBlock.valueHexView));
+  try {
+    const json = 'toJSON' in parsed && typeof parsed.toJSON === 'function' ? parsed.toJSON() : parsed;
+    const text = JSON.stringify(json, jsonReplacer);
+    return text.length > 900 ? `${text.slice(0, 897)}...` : text;
+  } catch {
+    return bytesToHex(new Uint8Array(extension.extnValue.valueBlock.valueHexView));
+  }
+}
+
+function jsonReplacer(key: string, value: unknown): unknown {
+  if (/valueHex|valueBeforeDecode|tbs/i.test(key) && typeof value === 'string' && value.length > 160) {
+    return `${value.slice(0, 157)}...`;
+  }
+  return value;
+}
+
+function sectionNode(label: string, details: X509Detail[]): X509TreeNode {
+  return {
+    id: createId('node'),
+    kind: 'section',
+    label,
+    details,
+    children: details.map((detail) => fieldNode(detail.label, detail.value))
+  };
+}
+
+function extensionSection(extensions: X509ExtensionView[]): X509TreeNode {
+  return {
+    id: createId('node'),
+    kind: 'section',
+    label: `Extensions (${extensions.length})`,
+    children: extensions.map(extensionNode)
+  };
+}
+
+function extensionNode(extension: X509ExtensionView): X509TreeNode {
+  return {
+    id: createId('node'),
+    kind: 'extension',
+    label: extension.name,
+    value: extension.critical ? `${extension.oid} · critical` : extension.oid,
+    bytes: extension.bytes,
+    details: [
+      { label: 'OID', value: extension.oid },
+      { label: 'Critical', value: extension.critical ? 'Yes' : 'No' },
+      { label: 'Value', value: extension.value }
+    ],
+    children: []
+  };
+}
+
+function fieldNode(label: string, value: string): X509TreeNode {
+  return { id: createId('node'), kind: 'field', label, value, details: [{ label, value }], children: [] };
+}
+
+function emptyTree(): X509TreeNode {
+  return { id: '', kind: 'document', label: '', children: [] };
+}
+
+function formatRdn(rdn: RelativeDistinguishedNames): string {
+  return rdn.typesAndValues.map((attribute) => {
+    const valueBlock = attribute.value.valueBlock as unknown as { value?: unknown; valueHexView?: Uint8Array };
+    const rawValue = typeof valueBlock.value === 'string'
+      ? valueBlock.value
+      : valueBlock.value !== undefined
+        ? String(valueBlock.value)
+        : bytesToHex(new Uint8Array(valueBlock.valueHexView ?? []));
+    return `${shortOid(attribute.type)}=${rawValue}`;
+  }).join(', ');
+}
+
+function findCommonName(rdn: RelativeDistinguishedNames): string {
+  const commonName = rdn.typesAndValues.find((attribute) => attribute.type === '2.5.4.3');
+  const value = commonName?.value.valueBlock as unknown as { value?: unknown } | undefined;
+  return typeof value?.value === 'string' ? value.value : '';
+}
+
+function shortOid(oid: string): string {
+  const names: Record<string, string> = {
+    '2.5.4.3': 'CN',
+    '2.5.4.6': 'C',
+    '2.5.4.7': 'L',
+    '2.5.4.8': 'ST',
+    '2.5.4.10': 'O',
+    '2.5.4.11': 'OU',
+    '1.2.840.113549.1.9.1': 'emailAddress'
+  };
+  return names[oid] ?? resolveOid(oid);
+}
+
+function algorithmName(oid: string): string {
+  return `${resolveOid(oid)} (${oid})`;
+}
+
+function integerHex(integer: { valueBlock: { valueHexView: ArrayBufferView } }): string {
+  return bytesToHex(new Uint8Array(
+    integer.valueBlock.valueHexView.buffer,
+    integer.valueBlock.valueHexView.byteOffset,
+    integer.valueBlock.valueHexView.byteLength
+  )).replace(/^00(?=[0-9a-f])/, '').toUpperCase();
+}
+
+function schemaBytes(value: { toSchema: (...args: never[]) => { toBER: (sizeOnly?: boolean) => ArrayBuffer } }): Uint8Array {
+  return new Uint8Array(value.toSchema().toBER(false));
+}
+
+function formatDate(date: Date): string {
+  return Number.isNaN(date.getTime()) ? 'Invalid date' : date.toISOString();
+}
+
+function createId(prefix: string): string {
+  return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
+}
+
+function copyArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  return Uint8Array.from(bytes).buffer;
+}
+
+export type {
+  X509CertificateDocument,
+  X509CrlDocument,
+  X509Detail,
+  X509Document,
+  X509ExtensionView,
+  X509ObjectKind,
+  X509RevokedEntry,
+  X509TreeNode
+} from './model';

@@ -1,1 +1,88 @@
-# x509gadgets
+# X.509 Gadgets
+
+X.509 Gadgets is a local-only browser application and reusable TypeScript API
+for inspecting X.509 certificates and certificate revocation lists (CRLs).
+
+All certificate and CRL processing stays in the browser. Distribution-point,
+AIA, and OCSP URLs are displayed as inert document data; the application does
+not retrieve them. The production page also sets `connect-src 'none'`.
+
+## Features
+
+- Load certificates and CRLs from DER, PEM, Base64, or HEX input.
+- Inspect certificate fields, extensions, public keys, and signatures.
+- Inspect CRL metadata, extensions, revoked entries, dates, and reason codes.
+- View the complete object or selected substructures in a read-only DerEditor.
+- Match locally loaded certificates and CRLs and perform local signature and
+  revocation checks.
+- Use the Core and Validation APIs independently from the browser UI.
+
+## Install
+
+```sh
+npm install @pkistudio/x509gadgets
+```
+
+The only runtime dependency on another PkiStudio package is the published
+`@pkistudio/dereditor` npm package. X.509 Gadgets does not consume source,
+workflows, assets, Git branches, or unpublished APIs from any PkiStudio
+repository.
+
+## Core API
+
+```ts
+import { parseX509Object } from '@pkistudio/x509gadgets';
+
+const object = parseX509Object(await file.arrayBuffer(), {
+  sourceName: file.name
+});
+
+if (object.kind === 'certificate') {
+  console.log(object.subject, object.serialNumber);
+} else {
+  console.log(object.issuer, object.revokedCertificates.length);
+}
+```
+
+## Local validation
+
+```ts
+import { validateLocalDocuments } from '@pkistudio/x509gadgets/validation';
+
+const results = await validateLocalDocuments([issuer, certificate, crl]);
+```
+
+Only supplied objects participate in validation. A missing issuer or CRL is
+reported as local information and never triggers retrieval.
+
+## Browser app
+
+```ts
+import { initX509Gadgets } from '@pkistudio/x509gadgets/app';
+import '@pkistudio/x509gadgets/styles.css';
+
+const app = initX509Gadgets({ mount: '#app' });
+app.loadObject(certificateBytes, 'certificate.der');
+```
+
+## Development
+
+```sh
+npm install
+npm test
+npm run check
+npm run build
+npm run pack:dry-run
+```
+
+Use `npm run dev` during development or `npm run preview` to test the production
+build locally.
+
+See [the feature specification](docs/feature-specification.md),
+[API specification](docs/api-specification.md), and
+[dependency policy](docs/dependency-policy.md) for the stable boundaries. The
+[user guide](docs/user-guide.md) describes certificate and CRL workflows.
+
+## License
+
+MIT
