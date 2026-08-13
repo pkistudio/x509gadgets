@@ -65,7 +65,7 @@ test('CI runs browser coverage without checking out another PkiStudio repository
 
 test('Pages deploys the validated dist artifact from main with least privileges', async () => {
   const workflow = await readFile(new URL('.github/workflows/pages.yml', root), 'utf8');
-  assert.match(workflow, /branches: \[main\]/);
+  assert.match(workflow, /branches:\s*\n\s*- main/);
   assert.match(workflow, /contents: read/);
   assert.match(workflow, /pages: write/);
   assert.match(workflow, /id-token: write/);
@@ -73,6 +73,10 @@ test('Pages deploys the validated dist artifact from main with least privileges'
   assert.match(workflow, /actions\/upload-pages-artifact@v5/);
   assert.match(workflow, /path: dist/);
   assert.match(workflow, /actions\/deploy-pages@v5/);
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /actions\/download-artifact@v4/);
+  assert.match(workflow, /Verify published application files/);
+  assert.match(workflow, /cmp --silent/);
   assert.match(workflow, /connect-src 'none'/);
   assert.doesNotMatch(workflow, /pkistudio\/(?:certgadgets|pkistudiojs|dereditor)/i);
 });
