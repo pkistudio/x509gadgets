@@ -77,6 +77,35 @@ test('exports the selected certificate as local PEM', async ({ page }) => {
   await expect(page.locator('#x509OperationLog')).toContainText('Saved leaf.pem locally as PEM');
 });
 
+test('copies the selected document to the clipboard as PEM, HEX, and policy text', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+    origin: 'http://127.0.0.1:4173'
+  });
+  await openApp(page);
+  await expect(page.locator('#x509ToolsMenuButton')).toBeDisabled();
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
+  await expect(page.locator('#x509ToolsMenuButton')).toBeEnabled();
+
+  await copyFromToolsMenu(page, 'Clipboard as PEM');
+  expect(await readClipboard(page)).toBe(REVOKED_CERTIFICATE_PEM.replace(/\r?\n?$/, '\n'));
+  await expect(page.locator('#x509OperationLog')).toContainText('Copied leaf.pem to clipboard as PEM');
+
+  await copyFromToolsMenu(page, 'Clipboard as HEX');
+  const expectedHex = Buffer.from(
+    REVOKED_CERTIFICATE_PEM.replace(/-----[^-]+-----/g, '').replace(/\s/g, ''),
+    'base64'
+  ).toString('hex');
+  expect(await readClipboard(page)).toBe(expectedHex);
+  await expect(page.locator('#x509OperationLog')).toContainText('Copied leaf.pem to clipboard as HEX');
+
+  await copyFromToolsMenu(page, 'Clipboard as Policy Text');
+  const policy = JSON.parse(await readClipboard(page)) as Record<string, unknown>;
+  expect(policy.serialnumber).toBe('serialnumber');
+  expect(policy.issuer).toBe('issuer');
+  expect(policy.validdays).toBe(365);
+  await expect(page.locator('#x509OperationLog')).toContainText('Copied leaf.pem to clipboard as Policy Text');
+});
+
 test('renders ASN.1 for every semantic tree item', async ({ page }) => {
   await openApp(page);
   await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
@@ -113,6 +142,38 @@ test('opens a DerEditor Send to subtree in an editable standalone viewer window'
   await popup.close();
 });
 
+test('resizes the browser, inspector, validation, and operation-log panes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openApp(page);
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
+
+  const browser = page.locator('.x509-browser');
+  const detail = page.locator('.x509-detail');
+  const validation = page.locator('.x509-validation-panel');
+  const operationLog = page.locator('.x509-log-panel');
+  const browserWidth = await elementSize(browser, 'width');
+  await dragSplitter(page, '#x509BrowserSplitter', 80, 0);
+  expect(await elementSize(browser, 'width')).toBeGreaterThan(browserWidth + 60);
+
+  const detailHeight = await elementSize(detail, 'height');
+  await dragSplitter(page, '#x509InspectorSplitter', 0, 30);
+  expect(await elementSize(detail, 'height')).toBeGreaterThan(detailHeight + 20);
+
+  const validationHeight = await elementSize(validation, 'height');
+  await dragSplitter(page, '#x509WorkspaceSplitter', 0, -40);
+  expect(await elementSize(validation, 'height')).toBeGreaterThan(validationHeight + 30);
+
+  const logHeight = await elementSize(operationLog, 'height');
+  await dragSplitter(page, '#x509ValidationSplitter', 0, -30);
+  expect(await elementSize(operationLog, 'height')).toBeGreaterThan(logHeight + 20);
+
+  const resizedBrowserWidth = await elementSize(browser, 'width');
+  await page.locator('#x509BrowserSplitter').focus();
+  await page.keyboard.press('ArrowLeft');
+  expect(await elementSize(browser, 'width')).toBeLessThan(resizedBrowserWidth);
+  await expect(page.locator('#x509BrowserSplitter')).toHaveAttribute('aria-valuenow', /\d+/);
+});
+
 test('keeps document menus and investigation panels reachable on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);
@@ -124,6 +185,11 @@ test('keeps document menus and investigation panels reachable on a narrow screen
   await expect(page.locator('.x509-inspector')).toBeVisible();
   await expect(page.locator('.x509-validation-panel')).toBeVisible();
   await expect(page.locator('.x509-log-panel')).toBeVisible();
+  const splitters = page.locator('.x509-pane-splitter');
+  await expect(splitters).toHaveCount(4);
+  for (let index = 0; index < await splitters.count(); index += 1) {
+    await expect(splitters.nth(index)).toBeHidden();
+  }
 });
 
 async function openApp(page: Page): Promise<void> {
@@ -144,4 +210,31 @@ async function loadFixture(page: Page, name: string, pem: string): Promise<void>
     mimeType: 'application/x-pem-file',
     buffer: Buffer.from(pem)
   });
+}
+
+async function copyFromToolsMenu(page: Page, itemName: string): Promise<void> {
+  await page.locator('#x509ToolsMenuButton').click();
+  await page.locator('#x509SendToMenuButton').click();
+  await page.getByRole('menuitem', { name: itemName, exact: true }).click();
+}
+
+async function readClipboard(page: Page): Promise<string> {
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
+async function dragSplitter(page: Page, selector: string, deltaX: number, deltaY: number): Promise<void> {
+  const box = await page.locator(selector).boundingBox();
+  expect(box).not.toBeNull();
+  const x = (box?.x ?? 0) + ((box?.width ?? 0) / 2);
+  const y = (box?.y ?? 0) + ((box?.height ?? 0) / 2);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + deltaX, y + deltaY, { steps: 5 });
+  await page.mouse.up();
+}
+
+async function elementSize(locator: ReturnType<Page['locator']>, dimension: 'width' | 'height'): Promise<number> {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  return box?.[dimension] ?? 0;
 }

@@ -46,6 +46,17 @@ tree, details, viewer, validation table, and export workflow. Loading another
 object closes and replaces the current object. On narrow screens the panels
 stack vertically without changing document behavior.
 
+On desktop-sized screens, accessible pointer- and keyboard-operated separators
+resize the structure/inspector width, semantic/ASN.1 height, workspace/local
+validation height, and local validation/operation-log height. Each pane keeps a
+minimum usable size. The separators are removed from the narrow-screen stacked
+layout and standalone DerEditor transfer view.
+
+The left document menu includes **Tools > Send to** actions that copy the
+current document to the local clipboard as PEM, lowercase HEX, or deterministic
+Policy Text JSON. These actions are disabled when no document is selected and
+report clipboard success or failure in the local operation log.
+
 Every semantic tree item supplies an ASN.1 representation to the embedded
 read-only DerEditor. DerEditor's **Send to > New Window** action opens the
 selected ASN.1 subtree in a standalone editable DerEditor view within the same

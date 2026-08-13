@@ -15,6 +15,13 @@ that tab do not modify the certificate or CRL held by the X.509 Gadgets tab.
 The main tab uses the PkiStudio icon, while transferred editor tabs use the
 DerEditor icon.
 
+On desktop-sized screens, drag the separators between the structure and
+inspector panes, semantic details and ASN.1 viewer, workspace and local
+validation, or local validation and operation log to resize them. A focused
+separator also accepts arrow keys in its resize direction; **Home** selects the
+minimum size and **End** the maximum. On narrow screens the panes return to the
+fixed vertical layout so they remain reachable without horizontal scrolling.
+
 ## Certificates
 
 Certificate fields include identity names, serial number, validity, public-key
@@ -43,3 +50,8 @@ Use **Save > as PEM** or **Save > as DER** to export the selected object. Export
 uses a local browser Blob and does not upload the data. The lower operation log
 records local loads, validation, export, and error messages without retaining
 document contents outside the page session.
+
+Use **Tools > Send to** to copy the selected document to the local clipboard as
+PEM, lowercase HEX, or deterministic Policy Text JSON. Clipboard operations do
+not upload the document. The browser may require clipboard permission, and a
+denied write is reported in the status and operation log.
