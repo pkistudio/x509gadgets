@@ -73,8 +73,8 @@ test('Pages deploys the validated dist artifact from main with least privileges'
   assert.match(workflow, /actions\/upload-pages-artifact@v5/);
   assert.match(workflow, /path: dist/);
   assert.match(workflow, /actions\/deploy-pages@v5/);
-  assert.match(workflow, /actions\/upload-artifact@v4/);
-  assert.match(workflow, /actions\/download-artifact@v4/);
+  assert.match(workflow, /actions\/upload-artifact@v7/);
+  assert.match(workflow, /actions\/download-artifact@v8/);
   assert.match(workflow, /Verify published application files/);
   assert.match(workflow, /cmp --silent/);
   assert.match(workflow, /connect-src 'none'/);
