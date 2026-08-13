@@ -64,3 +64,11 @@ read, X.509 Gadgets verifies only the current certificate or CRL signature with
 that certificate's public key; it does not perform certification-path or trust
 validation. The result appears in **Local validation** and the operation log,
 and the issuer certificate does not replace the current document.
+
+When a CRL is loaded, use **Tools > Find SerialNumber of Cert from > File** to
+choose the certificate whose revocation status you want to inspect, or choose
+**Clipboard** to read it as PEM or HEX. X.509 Gadgets compares that
+certificate's serial number with the loaded CRL without replacing the CRL. The
+Local validation result shows the serial number and, for a matching revoked
+entry, its revocation date and CRL-entry extensions. The operation is also
+recorded in the operation log. Cancelling the file dialog performs no lookup.

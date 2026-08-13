@@ -1,6 +1,6 @@
 import { Certificate, CertificateRevocationList, type Extension } from 'pkijs';
 import { requireDocumentInternal } from './internal';
-import type { X509CertificateDocument, X509CrlDocument, X509Document } from './model';
+import type { X509CertificateDocument, X509CrlDocument, X509Detail, X509Document } from './model';
 
 export type LocalValidationStatus = 'ok' | 'error' | 'warning' | 'info' | 'unsupported';
 
@@ -11,6 +11,7 @@ export type LocalValidationResult = {
   check: string;
   status: LocalValidationStatus;
   summary: string;
+  details?: X509Detail[];
 };
 
 export type ValidateLocalDocumentsOptions = {
@@ -20,12 +21,47 @@ export type ValidateLocalDocumentsOptions = {
 export type X509GadgetsValidationApi = {
   validateLocalDocuments: typeof validateLocalDocuments;
   verifyDocumentSignature: typeof verifyDocumentSignature;
+  findCertificateRevocation: typeof findCertificateRevocation;
 };
 
 export const X509GadgetsValidation: X509GadgetsValidationApi = {
   validateLocalDocuments,
-  verifyDocumentSignature
+  verifyDocumentSignature,
+  findCertificateRevocation
 };
+
+export function findCertificateRevocation(
+  crl: X509CrlDocument,
+  certificate: X509CertificateDocument
+): LocalValidationResult {
+  const entry = crl.revokedCertificates.find((candidate) => candidate.serialNumber === certificate.serialNumber);
+  const details: X509Detail[] = [
+    { label: 'Serial Number', value: certificate.serialNumber },
+    { label: 'Revoked', value: entry ? 'Yes' : 'No' }
+  ];
+  if (entry) {
+    details.push({ label: 'Revocation Date', value: entry.revocationDate.toISOString() });
+    for (const [index, extension] of entry.extensions.entries()) {
+      const prefix = `CRL Entry Extension ${index + 1}`;
+      details.push(
+        { label: `${prefix} OID`, value: extension.oid },
+        { label: `${prefix} Name`, value: extension.name },
+        { label: `${prefix} Critical`, value: extension.critical ? 'Yes' : 'No' },
+        { label: `${prefix} Value`, value: extension.value }
+      );
+    }
+  }
+  return result(
+    crl.id,
+    'CRL serial lookup',
+    entry ? 'error' : 'ok',
+    entry
+      ? `Serial ${certificate.serialNumber} is present in ${crl.sourceName}; revoked at ${entry.revocationDate.toISOString()}.`
+      : `Serial ${certificate.serialNumber} is not present in ${crl.sourceName}.`,
+    certificate.id,
+    details
+  );
+}
 
 export async function verifyDocumentSignature(
   document: X509Document,
@@ -170,7 +206,8 @@ function result(
   check: string,
   status: LocalValidationStatus,
   summary: string,
-  relatedDocumentId?: string
+  relatedDocumentId?: string,
+  details?: X509Detail[]
 ): LocalValidationResult {
   return {
     id: `validation-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(16).slice(2)}`,
@@ -178,7 +215,8 @@ function result(
     relatedDocumentId,
     check,
     status,
-    summary
+    summary,
+    details
   };
 }
 

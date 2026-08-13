@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseX509Object } from '../src/core.ts';
-import { validateLocalDocuments, verifyDocumentSignature, X509GadgetsValidation } from '../src/validation.ts';
+import {
+  findCertificateRevocation,
+  validateLocalDocuments,
+  verifyDocumentSignature,
+  X509GadgetsValidation
+} from '../src/validation.ts';
 import {
   CA_CERTIFICATE_PEM,
   REVOKED_CERTIFICATE_PEM,
@@ -47,4 +52,40 @@ test('verifies a certificate or CRL signature with an explicitly supplied issuer
   assert.equal(crlResult.status, 'ok');
   assert.equal(crlResult.relatedDocumentId, ca.id);
   assert.equal(X509GadgetsValidation.verifyDocumentSignature, verifyDocumentSignature);
+});
+
+test('finds a certificate serial in a CRL with revocation date and entry-extension details', () => {
+  const certificate = parseX509Object(REVOKED_CERTIFICATE_PEM, { sourceName: 'revoked.pem' });
+  const crl = parseX509Object(TEST_CRL_PEM, { sourceName: 'test.crl.pem' });
+  assert.equal(certificate.kind, 'certificate');
+  assert.equal(crl.kind, 'crl');
+
+  const found = findCertificateRevocation(crl, certificate);
+  assert.equal(found.status, 'error');
+  assert.equal(found.documentId, crl.id);
+  assert.equal(found.relatedDocumentId, certificate.id);
+  assert.match(found.summary, /Serial 1000.*revoked at 2026-08-12T22:40:43\.000Z/);
+  assert.deepEqual(found.details?.slice(0, 7).map((detail) => detail.label), [
+    'Serial Number',
+    'Revoked',
+    'Revocation Date',
+    'CRL Entry Extension 1 OID',
+    'CRL Entry Extension 1 Name',
+    'CRL Entry Extension 1 Critical',
+    'CRL Entry Extension 1 Value'
+  ]);
+  assert.equal(found.details?.find((detail) => detail.label.endsWith('OID'))?.value, '2.5.29.21');
+  assert.equal(found.details?.find((detail) => detail.label.endsWith('Name'))?.value, 'cRLReason');
+  assert.equal(X509GadgetsValidation.findCertificateRevocation, findCertificateRevocation);
+});
+
+test('reports a certificate serial that is absent from a CRL', () => {
+  const certificate = parseX509Object(CA_CERTIFICATE_PEM, { sourceName: 'not-revoked.pem' });
+  const crl = parseX509Object(TEST_CRL_PEM, { sourceName: 'test.crl.pem' });
+  assert.equal(certificate.kind, 'certificate');
+  assert.equal(crl.kind, 'crl');
+  const notFound = findCertificateRevocation(crl, certificate);
+  assert.equal(notFound.status, 'ok');
+  assert.match(notFound.summary, /is not present/);
+  assert.deepEqual(notFound.details?.map((detail) => detail.label), ['Serial Number', 'Revoked']);
 });

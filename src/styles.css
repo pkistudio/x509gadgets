@@ -281,6 +281,11 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .x509-validation-panel tr.error td:nth-child(3) { color: var(--danger); }
 .x509-validation-panel tr.warning td:nth-child(3) { color: #8a5b00; }
 .x509-validation-panel tr.info td:nth-child(3), .x509-validation-panel tr.unsupported td:nth-child(3) { color: var(--blue); }
+.x509-validation-panel td > p { margin: 0; }
+.x509-validation-details { margin: 5px 0 0; border-top: 1px solid #edf0f3; }
+.x509-validation-details div { display: grid; grid-template-columns: minmax(150px, 32%) minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+.x509-validation-details dt { color: var(--muted); font-weight: 400; }
+.x509-validation-details dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .x509-log-panel > header { min-height: 30px; }
 .x509-status { margin: 0; color: var(--muted); font-size: 11px; }
