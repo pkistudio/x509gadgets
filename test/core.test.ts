@@ -5,6 +5,8 @@ import {
   toPem,
   X509GadgetsCore
 } from '../src/core.ts';
+import { parseDerEditorInput } from '../src/dereditor-adapter.ts';
+import type { X509TreeNode } from '../src/model.ts';
 import {
   CA_CERTIFICATE_PEM,
   REVOKED_CERTIFICATE_PEM,
@@ -51,3 +53,19 @@ test('exposes independent package and imported DerEditor versions', () => {
   assert.equal(X509GadgetsCore.version, '0.1.0');
   assert.match(X509GadgetsCore.derEditorVersion, /^0\.1\./);
 });
+
+test('provides valid ASN.1 bytes for every certificate and CRL tree item', () => {
+  for (const document of [
+    parseX509Object(REVOKED_CERTIFICATE_PEM),
+    parseX509Object(TEST_CRL_PEM)
+  ]) {
+    for (const node of flattenTree(document.tree)) {
+      assert.ok(node.bytes?.byteLength, `${document.kind} node ${node.label} has no ASN.1 bytes`);
+      assert.doesNotThrow(() => parseDerEditorInput(node.bytes as Uint8Array));
+    }
+  }
+});
+
+function flattenTree(node: X509TreeNode): X509TreeNode[] {
+  return [node, ...node.children.flatMap(flattenTree)];
+}
