@@ -44,20 +44,45 @@ test('replaces the current document on load without external requests', async ({
   expect(externalRequests).toEqual([]);
 });
 
-test('filters CRL entries and validates only locally loaded objects', async ({ page }) => {
+test('does not expose CRL entries under Revoked Certificates and validates only locally loaded objects', async ({ page }) => {
   await openApp(page);
   await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
 
-  const search = page.locator('#x509CrlSearch');
-  await search.fill('1000');
-  await expect(page.locator('#x509Tree').getByRole('button', { name: /1000/ })).toBeVisible();
-  await search.fill('FFFF');
   await expect(page.locator('#x509Tree').getByRole('button', { name: /1000/ })).toHaveCount(0);
+  const revokedCertificates = page.locator('#x509Tree').getByRole('button', { name: /Revoked Certificates.*1/ });
+  await expect(revokedCertificates).toBeVisible();
+  await expect(revokedCertificates.locator('xpath=following-sibling::ul')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Validate locally' }).click();
   await expect(page.locator('#x509Validation')).toContainText('CRL signature');
   await expect(page.locator('#x509Validation')).toContainText('No locally loaded CRL issuer certificate');
   await expect(page.locator('#x509Status')).toContainText('Completed');
+});
+
+test('shows CRL structure and revoked-certificate details in the requested panes', async ({ page }) => {
+  await openApp(page);
+  await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
+
+  const topLevelRows = page.locator('#x509Tree > ul > li > ul > li > .x509-tree-row');
+  await expect(topLevelRows.locator('> span')).toHaveText([
+    'Version',
+    'Signature Algorithm (TBS)',
+    'Issuer',
+    'This Update',
+    'Next Update',
+    'Revoked Certificates',
+    'Extensions (2)',
+    'Signature Algorithm',
+    'Signature Data'
+  ]);
+  await expect(topLevelRows.nth(5).locator('small')).toHaveText('1');
+
+  await topLevelRows.nth(5).click();
+  await expect(page.locator('#x509Detail')).toContainText('CRL Entry 1');
+  await expect(page.locator('#x509Detail')).toContainText('Serial Number: 1000');
+  await expect(page.locator('#x509Detail')).toContainText('Revocation Date: 2026-08-12');
+  await expect(page.locator('#x509Detail')).toContainText('Extension 1 OID: 2.5.29.21');
+  await expect(page.locator('#x509DerViewer')).toContainText('Revoked Certificates · read-only');
 });
 
 test('exports the selected certificate as local PEM', async ({ page }) => {
@@ -75,6 +100,28 @@ test('exports the selected certificate as local PEM', async ({ page }) => {
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
   expect(Buffer.concat(chunks).toString('utf8')).toContain('-----BEGIN CERTIFICATE-----');
   await expect(page.locator('#x509OperationLog')).toContainText('Saved leaf.pem locally as PEM');
+});
+
+test('shows certificate structure fields in the requested order', async ({ page }) => {
+  await openApp(page);
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
+
+  const labels = await page.locator('#x509Tree > ul > li > ul > li > .x509-tree-row > span').allTextContents();
+  expect(labels).toEqual([
+    'Version',
+    'Serial Number',
+    'Signature Algorithm (TBS)',
+    'Issuer',
+    'Not Before',
+    'Not After',
+    'Subject',
+    'Subject Public Key Info',
+    'Extensions (5)',
+    'Signature Algorithm',
+    'Signature Data'
+  ]);
+  await page.locator('#x509Tree > ul > li > ul > li > .x509-tree-row').nth(8).click();
+  await expect(page.locator('#x509DerViewer')).toContainText('Extensions (5) · read-only');
 });
 
 test('copies the selected document to the clipboard as PEM, HEX, and policy text', async ({ page, context }) => {
@@ -157,7 +204,7 @@ test('verifies a CRL signature with PEM or HEX issuer certificates from the clip
     await expect(page.locator('#x509Validation')).toContainText('Signature verified with clipboard-issuer.txt');
   }
   await expect(page.locator('#x509OperationLog')).toContainText('CRL signature check: Signature verified with clipboard-issuer.txt');
-  await expect(page.locator('#x509Tree')).toContainText('Revoked Certificates (1)');
+  await expect(page.locator('#x509Tree').getByRole('button', { name: /Revoked Certificates.*1/ })).toBeVisible();
 });
 
 test('finds a certificate serial in a CRL from a file and shows revocation details', async ({ page }) => {
@@ -189,7 +236,7 @@ test('finds a certificate serial in a CRL from a file and shows revocation detai
   await expect(localValidation).toContainText('cRLReason');
   await expect(page.locator('#x509OperationLog')).toContainText('CRL serial lookup: Serial 1000 is present');
   await expect(page.locator('#x509OperationLog .x509-log-entry').last()).toContainText('lookup');
-  await expect(page.locator('#x509Tree')).toContainText('Revoked Certificates (1)');
+  await expect(page.locator('#x509Tree').getByRole('button', { name: /Revoked Certificates.*1/ })).toBeVisible();
 });
 
 test('does not perform a CRL serial lookup when certificate file selection is cancelled', async ({ page }) => {
@@ -224,7 +271,7 @@ test('finds present and absent certificate serials from PEM or HEX clipboard tex
   await expect(page.locator('#x509Validation')).toContainText('is not present');
   await expect(page.locator('#x509Validation')).toContainText('OK');
   await expect(page.locator('#x509OperationLog')).toContainText('CRL serial lookup');
-  await expect(page.locator('#x509Tree')).toContainText('Revoked Certificates (1)');
+  await expect(page.locator('#x509Tree').getByRole('button', { name: /Revoked Certificates.*1/ })).toBeVisible();
 });
 
 test('renders ASN.1 for every semantic tree item', async ({ page }) => {

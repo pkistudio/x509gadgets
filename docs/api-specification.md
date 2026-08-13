@@ -105,7 +105,11 @@ with the supplied CRL's revoked entries. Its result identifies whether the
 serial is present and includes structured details for the serial number,
 revocation date, and every CRL-entry extension (OID, resolved name, critical
 flag, and decoded display value). A present serial has `error` status; an absent
-serial has `ok` status.
+serial has `ok` status. The certificate issuer must equal the CRL issuer before
+a serial match is considered applicable without qualification. Issuer mismatch
+does not override the serial lookup: a present serial is reported as
+`Yes (Certificate issuer does not match CRL issuer)`, and an absent serial as
+`No (Certificate issuer does not match CRL issuer)`.
 
 ## Browser application
 

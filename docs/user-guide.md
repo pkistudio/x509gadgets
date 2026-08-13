@@ -24,15 +24,25 @@ fixed vertical layout so they remain reachable without horizontal scrolling.
 
 ## Certificates
 
-Certificate fields include identity names, serial number, validity, public-key
-algorithm, signature algorithm, and extensions. URLs in extension values are
-display-only text.
+The Structure pane lists Version, Serial Number, Signature Algorithm (TBS),
+Issuer, Not Before, Not After, Subject, Subject Public Key Info, Extensions,
+Signature Algorithm, and Signature Data in that order. Extensions retain their
+encoded certificate order. Labels remain English; certificate values are shown
+as encoded, including Japanese text. URLs in extension values are display-only
+text. Selecting **Extensions** displays only that ASN.1 section in the lower
+viewer.
 
 ## CRLs
 
-CRLs show their issuer, update window, signature, CRL extensions, and revoked
-entries. Use the filter above the Structure pane to find a serial number in the
-currently rendered CRL entry set.
+The Structure pane lists Version, Signature Algorithm (TBS), Issuer, This
+Update, optional Next Update, Revoked Certificates, Extensions, Signature
+Algorithm, and Signature Data in that order. The revoked-certificate entry is
+always present and shows its count, including zero. Selecting it displays each
+CRL entry's serial number, revocation date, and entry extensions in the upper
+pane, and only the revokedCertificates ASN.1 sequence in the lower viewer. CRL
+entries are not shown as child rows in the Structure pane. CRL extensions
+retain their encoded order. Labels remain English; CRL values are shown as
+encoded, including Japanese text.
 
 ## Local validation
 
@@ -71,4 +81,7 @@ choose the certificate whose revocation status you want to inspect, or choose
 certificate's serial number with the loaded CRL without replacing the CRL. The
 Local validation result shows the serial number and, for a matching revoked
 entry, its revocation date and CRL-entry extensions. The operation is also
-recorded in the operation log. Cancelling the file dialog performs no lookup.
+recorded in the operation log. If the certificate issuer does not match the CRL
+issuer, **Revoked** includes `(Certificate issuer does not match CRL issuer)`
+after `Yes` or `No`. A matching serial remains `Yes` even when issuers differ.
+Cancelling the file dialog performs no lookup.

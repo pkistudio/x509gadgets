@@ -34,10 +34,20 @@ export function findCertificateRevocation(
   crl: X509CrlDocument,
   certificate: X509CertificateDocument
 ): LocalValidationResult {
+  const issuerMatches = certificateIssuerMatchesCrl(certificate, crl);
   const entry = crl.revokedCertificates.find((candidate) => candidate.serialNumber === certificate.serialNumber);
   const details: X509Detail[] = [
     { label: 'Serial Number', value: certificate.serialNumber },
-    { label: 'Revoked', value: entry ? 'Yes' : 'No' }
+    {
+      label: 'Revoked',
+      value: entry
+        ? issuerMatches
+          ? 'Yes'
+          : 'Yes (Certificate issuer does not match CRL issuer)'
+        : issuerMatches
+          ? 'No'
+          : 'No (Certificate issuer does not match CRL issuer)'
+    }
   ];
   if (entry) {
     details.push({ label: 'Revocation Date', value: entry.revocationDate.toISOString() });
@@ -56,11 +66,24 @@ export function findCertificateRevocation(
     'CRL serial lookup',
     entry ? 'error' : 'ok',
     entry
-      ? `Serial ${certificate.serialNumber} is present in ${crl.sourceName}; revoked at ${entry.revocationDate.toISOString()}.`
+      ? `Serial ${certificate.serialNumber} is present in ${crl.sourceName}; revoked at ${entry.revocationDate.toISOString()}${issuerMatches ? '.' : '; certificate issuer does not match CRL issuer.'}`
+      : !issuerMatches
+        ? `Serial ${certificate.serialNumber} is not present in ${crl.sourceName}; certificate issuer does not match CRL issuer.`
       : `Serial ${certificate.serialNumber} is not present in ${crl.sourceName}.`,
     certificate.id,
     details
   );
+}
+
+function certificateIssuerMatchesCrl(
+  certificate: X509CertificateDocument,
+  crl: X509CrlDocument
+): boolean {
+  const certificateObject = requireDocumentInternal(certificate).semantic;
+  const crlObject = requireDocumentInternal(crl).semantic;
+  return certificateObject instanceof Certificate
+    && crlObject instanceof CertificateRevocationList
+    && certificateObject.issuer.isEqual(crlObject.issuer);
 }
 
 export async function verifyDocumentSignature(

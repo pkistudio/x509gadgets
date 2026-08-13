@@ -193,13 +193,17 @@ function createCertificateDocument(
   const fields: X509Detail[] = [
     { label: 'Version', value: `v${certificate.version + 1}` },
     { label: 'Serial Number', value: serialNumber },
-    { label: 'Subject', value: subject.value },
+    { label: 'Signature Algorithm (TBS)', value: algorithmName(certificate.signature.algorithmId) },
     { label: 'Issuer', value: issuer.value },
     { label: 'Not Before', value: formatDate(certificate.notBefore.value) },
     { label: 'Not After', value: formatDate(certificate.notAfter.value) },
-    { label: 'Valid Days', value: String(validdays) },
-    { label: 'Public Key Algorithm', value: algorithmName(certificate.subjectPublicKeyInfo.algorithm.algorithmId) },
-    { label: 'Signature Algorithm', value: algorithmName(certificate.signatureAlgorithm.algorithmId) }
+    { label: 'Subject', value: subject.value },
+    { label: 'Subject Public Key Info', value: algorithmName(certificate.subjectPublicKeyInfo.algorithm.algorithmId) },
+    { label: 'Signature Algorithm', value: algorithmName(certificate.signatureAlgorithm.algorithmId) },
+    {
+      label: 'Signature Data',
+      value: bytesToHex(new Uint8Array(certificate.signatureValue.valueBlock.valueHexView))
+    }
   ];
   const document: X509CertificateDocument = {
     id: createId('certificate'),
@@ -239,12 +243,16 @@ function createCrlDocument(
   const extensions = createExtensionViews(crl.crlExtensions?.extensions ?? []);
   const fields: X509Detail[] = [
     { label: 'Version', value: `v${crl.version + 1}` },
+    { label: 'Signature Algorithm (TBS)', value: algorithmName(crl.signature.algorithmId) },
     { label: 'Issuer', value: issuer.value },
     { label: 'This Update', value: formatDate(crl.thisUpdate.value) },
-    { label: 'Next Update', value: crl.nextUpdate ? formatDate(crl.nextUpdate.value) : 'Not present' },
-    { label: 'Valid Days', value: String(validdays) },
+    ...(crl.nextUpdate ? [{ label: 'Next Update', value: formatDate(crl.nextUpdate.value) }] : []),
     { label: 'Revoked Certificates', value: String(revokedCertificates.length) },
-    { label: 'Signature Algorithm', value: algorithmName(crl.signatureAlgorithm.algorithmId) }
+    { label: 'Signature Algorithm', value: algorithmName(crl.signatureAlgorithm.algorithmId) },
+    {
+      label: 'Signature Data',
+      value: bytesToHex(new Uint8Array(crl.signatureValue.valueBlock.valueHexView))
+    }
   ];
   const document: X509CrlDocument = {
     id: createId('crl'),
@@ -279,12 +287,19 @@ function buildCertificateTree(
   const fieldBytes: Record<string, Uint8Array> = {
     Version: tbsBytes,
     'Serial Number': berBytes(certificate.serialNumber),
-    Subject: schemaBytes(certificate.subject),
+    'Signature Algorithm (TBS)': schemaBytes(certificate.signature),
     Issuer: schemaBytes(certificate.issuer),
     'Not Before': schemaBytes(certificate.notBefore),
     'Not After': schemaBytes(certificate.notAfter),
-    'Public Key Algorithm': schemaBytes(certificate.subjectPublicKeyInfo.algorithm),
-    'Signature Algorithm': schemaBytes(certificate.signatureAlgorithm)
+    Subject: schemaBytes(certificate.subject),
+    'Subject Public Key Info': schemaBytes(certificate.subjectPublicKeyInfo),
+    'Signature Algorithm': schemaBytes(certificate.signatureAlgorithm),
+    'Signature Data': berBytes(certificate.signatureValue)
+  };
+  const field = (label: string): X509TreeNode => {
+    const detail = fields.find((candidate) => candidate.label === label);
+    if (!detail) throw new Error(`Certificate tree field is unavailable: ${label}`);
+    return fieldNode(detail.label, detail.value, fieldBytes[detail.label] ?? tbsBytes);
   };
   return {
     id: createId('node'),
@@ -294,47 +309,69 @@ function buildCertificateTree(
     bytes: document.bytes,
     details: fields,
     children: [
-      sectionNode('Certificate Fields', fields, tbsBytes, fieldBytes),
-      extensionSection(document.extensions, tbsBytes),
-      {
-        id: createId('node'),
-        kind: 'section',
-        label: 'TBSCertificate',
-        bytes: tbsBytes,
-        children: []
-      },
-      fieldNode(
-        'Signature Value',
-        bytesToHex(new Uint8Array(certificate.signatureValue.valueBlock.valueHexView)),
-        berBytes(certificate.signatureValue)
-      )
+      field('Version'),
+      field('Serial Number'),
+      field('Signature Algorithm (TBS)'),
+      field('Issuer'),
+      field('Not Before'),
+      field('Not After'),
+      field('Subject'),
+      field('Subject Public Key Info'),
+      extensionSection(document.extensions, certificateExtensionsBytes(document.bytes)),
+      field('Signature Algorithm'),
+      field('Signature Data')
     ]
   };
+}
+
+function certificateExtensionsBytes(certificateBytes: Uint8Array): Uint8Array {
+  const parsed = parseDerEditorInput(certificateBytes, 'der');
+  const tbsCertificate = parsed.nodes[0]?.children[0];
+  const extensions = tbsCertificate?.children.find((node) => node.tagClass === 2 && node.tagNumber === 3);
+  if (!extensions) return Uint8Array.of(0x30, 0x00);
+  return certificateBytes.slice(extensions.start, extensions.end);
 }
 
 function buildCrlTree(document: X509CrlDocument, crl: CertificateRevocationList, fields: X509Detail[]): X509TreeNode {
   const tbsBytes = new Uint8Array(crl.tbsView);
   const fieldBytes: Record<string, Uint8Array> = {
     Version: tbsBytes,
+    'Signature Algorithm (TBS)': schemaBytes(crl.signature),
     Issuer: schemaBytes(crl.issuer),
     'This Update': schemaBytes(crl.thisUpdate),
     'Next Update': crl.nextUpdate ? schemaBytes(crl.nextUpdate) : tbsBytes,
-    'Revoked Certificates': tbsBytes,
-    'Signature Algorithm': schemaBytes(crl.signatureAlgorithm)
+    'Revoked Certificates': crlRevokedCertificatesBytes(document.bytes),
+    'Signature Algorithm': schemaBytes(crl.signatureAlgorithm),
+    'Signature Data': berBytes(crl.signatureValue)
   };
-  const revokedChildren = document.revokedCertificates.map((entry) => ({
-    id: createId('node'),
-    kind: 'revoked-entry' as const,
-    label: entry.serialNumber,
-    value: formatDate(entry.revocationDate),
-    bytes: entry.bytes,
-    details: [
-      { label: 'Serial Number', value: entry.serialNumber },
-      { label: 'Revocation Date', value: formatDate(entry.revocationDate) },
-      ...entry.extensions.map((extension) => ({ label: extension.name, value: extension.value }))
-    ],
-    children: entry.extensions.map(extensionNode)
+  const revokedDetails = document.revokedCertificates.map((entry, index) => ({
+    label: `CRL Entry ${index + 1}`,
+    value: [
+      `Serial Number: ${entry.serialNumber}`,
+      `Revocation Date: ${formatDate(entry.revocationDate)}`,
+      `Extensions: ${entry.extensions.length}`,
+      ...entry.extensions.flatMap((extension, extensionIndex) => [
+        `Extension ${extensionIndex + 1} OID: ${extension.oid}`,
+        `Extension ${extensionIndex + 1} Name: ${extension.name}`,
+        `Extension ${extensionIndex + 1} Critical: ${extension.critical ? 'Yes' : 'No'}`,
+        `Extension ${extensionIndex + 1} Value: ${extension.value}`
+      ])
+    ].join('\n')
   }));
+  const field = (label: string): X509TreeNode => {
+    const detail = fields.find((candidate) => candidate.label === label);
+    if (!detail) throw new Error(`CRL tree field is unavailable: ${label}`);
+    return fieldNode(detail.label, detail.value, fieldBytes[detail.label] ?? tbsBytes);
+  };
+  const revokedCertificatesNode: X509TreeNode = {
+    id: createId('node'),
+    kind: 'section',
+    label: 'Revoked Certificates',
+    value: String(document.revokedCertificates.length),
+    bytes: fieldBytes['Revoked Certificates'],
+    details: revokedDetails,
+    children: []
+  };
   return {
     id: createId('node'),
     kind: 'document',
@@ -343,29 +380,32 @@ function buildCrlTree(document: X509CrlDocument, crl: CertificateRevocationList,
     bytes: document.bytes,
     details: fields,
     children: [
-      sectionNode('CRL Fields', fields, tbsBytes, fieldBytes),
+      field('Version'),
+      field('Signature Algorithm (TBS)'),
+      field('Issuer'),
+      field('This Update'),
+      ...(crl.nextUpdate ? [field('Next Update')] : []),
+      revokedCertificatesNode,
       extensionSection(document.extensions, tbsBytes),
-      {
-        id: createId('node'),
-        kind: 'section',
-        label: `Revoked Certificates (${revokedChildren.length})`,
-        bytes: tbsBytes,
-        children: revokedChildren
-      },
-      {
-        id: createId('node'),
-        kind: 'section',
-        label: 'TBSCertList',
-        bytes: tbsBytes,
-        children: []
-      },
-      fieldNode(
-        'Signature Value',
-        bytesToHex(new Uint8Array(crl.signatureValue.valueBlock.valueHexView)),
-        berBytes(crl.signatureValue)
-      )
+      field('Signature Algorithm'),
+      field('Signature Data')
     ]
   };
+}
+
+function crlRevokedCertificatesBytes(crlBytes: Uint8Array): Uint8Array {
+  const parsed = parseDerEditorInput(crlBytes, 'der');
+  const tbsCertList = parsed.nodes[0]?.children[0];
+  if (!tbsCertList) return Uint8Array.of(0x30, 0x00);
+  let index = tbsCertList.children[0]?.tagClass === 0 && tbsCertList.children[0]?.tagNumber === 2 ? 1 : 0;
+  index += 3;
+  const possibleNextUpdate = tbsCertList.children[index];
+  if (possibleNextUpdate?.tagClass === 0 && (possibleNextUpdate.tagNumber === 23 || possibleNextUpdate.tagNumber === 24)) {
+    index += 1;
+  }
+  const revokedCertificates = tbsCertList.children[index];
+  if (revokedCertificates?.tagClass !== 0 || revokedCertificates.tagNumber !== 16) return Uint8Array.of(0x30, 0x00);
+  return crlBytes.slice(revokedCertificates.start, revokedCertificates.end);
 }
 
 function createRevokedEntry(entry: RevokedCertificate): X509RevokedEntry {
@@ -404,22 +444,6 @@ function jsonReplacer(key: string, value: unknown): unknown {
     return `${value.slice(0, 157)}...`;
   }
   return value;
-}
-
-function sectionNode(
-  label: string,
-  details: X509Detail[],
-  bytes: Uint8Array,
-  fieldBytes: Readonly<Record<string, Uint8Array>>
-): X509TreeNode {
-  return {
-    id: createId('node'),
-    kind: 'section',
-    label,
-    bytes,
-    details,
-    children: details.map((detail) => fieldNode(detail.label, detail.value, fieldBytes[detail.label] ?? bytes))
-  };
 }
 
 function extensionSection(extensions: X509ExtensionView[], bytes: Uint8Array): X509TreeNode {

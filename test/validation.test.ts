@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Certificate } from 'pkijs';
 import { parseX509Object } from '../src/core.ts';
+import { requireDocumentInternal } from '../src/internal.ts';
 import {
   findCertificateRevocation,
   validateLocalDocuments,
@@ -88,4 +90,31 @@ test('reports a certificate serial that is absent from a CRL', () => {
   assert.equal(notFound.status, 'ok');
   assert.match(notFound.summary, /is not present/);
   assert.deepEqual(notFound.details?.map((detail) => detail.label), ['Serial Number', 'Revoked']);
+});
+
+test('reports a matching serial as revoked and annotates differing certificate and CRL issuers', () => {
+  const original = parseX509Object(REVOKED_CERTIFICATE_PEM);
+  const certificateObject = requireDocumentInternal(original).semantic;
+  assert.ok(certificateObject instanceof Certificate);
+  certificateObject.issuer = certificateObject.subject;
+  const certificate = parseX509Object(
+    new Uint8Array(certificateObject.toSchema(true).toBER(false)),
+    { kind: 'certificate', sourceName: 'different-issuer.pem' }
+  );
+  const crl = parseX509Object(TEST_CRL_PEM, { sourceName: 'test.crl.pem' });
+  assert.equal(certificate.kind, 'certificate');
+  assert.equal(crl.kind, 'crl');
+
+  const result = findCertificateRevocation(crl, certificate);
+  assert.equal(result.status, 'error');
+  assert.match(result.summary, /certificate issuer does not match CRL issuer/);
+  assert.equal(
+    result.details?.find((detail) => detail.label === 'Revoked')?.value,
+    'Yes (Certificate issuer does not match CRL issuer)'
+  );
+  assert.equal(
+    result.details?.find((detail) => detail.label === 'Revocation Date')?.value,
+    '2026-08-12T22:40:43.000Z'
+  );
+  assert.equal(result.details?.find((detail) => detail.label.endsWith('OID'))?.value, '2.5.29.21');
 });

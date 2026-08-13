@@ -46,6 +46,23 @@ tree, details, viewer, validation table, and export workflow. Loading another
 object closes and replaces the current object. On narrow screens the panels
 stack vertically without changing document behavior.
 
+The certificate structure tree uses English labels and shows, in order:
+Version, Serial Number, Signature Algorithm (TBS), Issuer, Not Before, Not
+After, Subject, Subject Public Key Info, Extensions, Signature Algorithm, and
+Signature Data. Extension children retain their order from the encoded
+certificate. Selecting the Extensions section sends only that encoded ASN.1
+substructure, rather than the full TBSCertificate, to the lower read-only
+viewer.
+
+The CRL structure tree also uses English labels and shows, in order: Version,
+Signature Algorithm (TBS), Issuer, This Update, optional Next Update, Revoked
+Certificates, Extensions, Signature Algorithm, and Signature Data. Revoked
+Certificates is present even when empty and displays its entry count. Selecting
+it shows every CRL-entry detail in the upper pane and only the encoded
+revokedCertificates ASN.1 sequence in the lower viewer. CRL extensions retain
+their encoded order. Individual CRL entries are not expanded beneath Revoked
+Certificates in the structure tree.
+
 On desktop-sized screens, accessible pointer- and keyboard-operated separators
 resize the structure/inspector width, semantic/ASN.1 height, workspace/local
 validation height, and local validation/operation-log height. Each pane keeps a
@@ -71,6 +88,9 @@ accepts a certificate from a file dialog or PEM/HEX clipboard text. It retains
 the current CRL, checks the certificate serial against its revoked entries, and
 reports the result in Local validation and the operation log. A matching entry
 shows the serial number, revocation date, and CRL-entry extension information.
+When the certificate issuer differs from the CRL issuer, the Revoked value is
+shown with an issuer-mismatch annotation. A serial that occurs in the CRL is
+still shown as `Yes`; an absent serial is shown as `No`.
 The submenu is hidden for certificates, and file-dialog cancellation performs
 no action.
 
