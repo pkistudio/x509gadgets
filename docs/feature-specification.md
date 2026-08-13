@@ -60,6 +60,12 @@ current document to the local clipboard as PEM, lowercase HEX, or deterministic
 Policy Text JSON. These actions are disabled when no document is selected and
 report clipboard success or failure in the local operation log.
 
+The **Tools > Verify with Issuer Cert from** submenu accepts a local issuer
+certificate from a file dialog or from PEM/HEX clipboard text. It retains the
+current certificate or CRL, verifies only its cryptographic signature with the
+supplied certificate's public key, and reports the result in both Local
+validation and the operation log. File-dialog cancellation performs no action.
+
 Every semantic tree item supplies an ASN.1 representation to the embedded
 read-only DerEditor. DerEditor's **Send to > New Window** action opens the
 selected ASN.1 subtree in a standalone editable DerEditor view within the same

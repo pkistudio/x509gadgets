@@ -55,3 +55,12 @@ Use **Tools > Send to** to copy the selected document to the local clipboard as
 PEM, lowercase HEX, or deterministic Policy Text JSON. Clipboard operations do
 not upload the document. The browser may require clipboard permission, and a
 denied write is reported in the status and operation log.
+
+Use **Tools > Verify with Issuer Cert from > File** to choose an issuer
+certificate with the browser file dialog, or choose **Clipboard** to read an
+issuer certificate encoded as PEM or HEX. Cancelling the file dialog leaves the
+current document and validation results unchanged. After a certificate is
+read, X.509 Gadgets verifies only the current certificate or CRL signature with
+that certificate's public key; it does not perform certification-path or trust
+validation. The result appears in **Local validation** and the operation log,
+and the issuer certificate does not replace the current document.

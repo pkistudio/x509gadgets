@@ -19,11 +19,50 @@ export type ValidateLocalDocumentsOptions = {
 
 export type X509GadgetsValidationApi = {
   validateLocalDocuments: typeof validateLocalDocuments;
+  verifyDocumentSignature: typeof verifyDocumentSignature;
 };
 
 export const X509GadgetsValidation: X509GadgetsValidationApi = {
-  validateLocalDocuments
+  validateLocalDocuments,
+  verifyDocumentSignature
 };
+
+export async function verifyDocumentSignature(
+  document: X509Document,
+  issuerCertificate: X509CertificateDocument
+): Promise<LocalValidationResult> {
+  const documentObject = requireDocumentInternal(document).semantic;
+  const issuerObject = requireDocumentInternal(issuerCertificate).semantic;
+  if (!(issuerObject instanceof Certificate)) {
+    return result(
+      document.id,
+      document.kind === 'certificate' ? 'Certificate signature' : 'CRL signature',
+      'unsupported',
+      'Issuer certificate implementation is unavailable.',
+      issuerCertificate.id
+    );
+  }
+  if (document.kind === 'certificate') {
+    if (!(documentObject instanceof Certificate)) {
+      return result(document.id, 'Certificate signature', 'unsupported', 'Certificate implementation is unavailable.', issuerCertificate.id);
+    }
+    try {
+      const verified = await documentObject.verify(issuerObject);
+      return signatureResult(document, issuerCertificate, verified);
+    } catch (error) {
+      return result(document.id, 'Certificate signature', 'unsupported', errorMessage(error), issuerCertificate.id);
+    }
+  }
+  if (!(documentObject instanceof CertificateRevocationList)) {
+    return result(document.id, 'CRL signature', 'unsupported', 'CRL implementation is unavailable.', issuerCertificate.id);
+  }
+  try {
+    const verified = await documentObject.verify({ issuerCertificate: issuerObject });
+    return signatureResult(document, issuerCertificate, verified);
+  } catch (error) {
+    return result(document.id, 'CRL signature', 'unsupported', errorMessage(error), issuerCertificate.id);
+  }
+}
 
 export async function validateLocalDocuments(
   documents: readonly X509Document[],
@@ -86,23 +125,7 @@ async function validateCertificateSignature(
 ): Promise<LocalValidationResult> {
   const issuer = findIssuerCertificate(document, certificates);
   if (!issuer) return result(document.id, 'Certificate signature', 'info', 'No locally loaded issuer certificate is available.');
-  const certificateObject = requireDocumentInternal(document).semantic;
-  const issuerObject = requireDocumentInternal(issuer).semantic;
-  if (!(certificateObject instanceof Certificate) || !(issuerObject instanceof Certificate)) {
-    return result(document.id, 'Certificate signature', 'unsupported', 'Certificate implementation is unavailable.');
-  }
-  try {
-    const verified = await certificateObject.verify(issuerObject);
-    return result(
-      document.id,
-      'Certificate signature',
-      verified ? 'ok' : 'error',
-      verified ? `Signature verified with ${issuer.sourceName}.` : `Signature did not verify with ${issuer.sourceName}.`,
-      issuer.id
-    );
-  } catch (error) {
-    return result(document.id, 'Certificate signature', 'unsupported', errorMessage(error), issuer.id);
-  }
+  return verifyDocumentSignature(document, issuer);
 }
 
 function validateCrlDates(document: X509CrlDocument, checkDate: Date): LocalValidationResult[] {
@@ -125,23 +148,21 @@ async function validateCrlSignature(
 ): Promise<LocalValidationResult> {
   const issuer = findIssuerCertificate(document, certificates);
   if (!issuer) return result(document.id, 'CRL signature', 'info', 'No locally loaded CRL issuer certificate is available.');
-  const crlObject = requireDocumentInternal(document).semantic;
-  const issuerObject = requireDocumentInternal(issuer).semantic;
-  if (!(crlObject instanceof CertificateRevocationList) || !(issuerObject instanceof Certificate)) {
-    return result(document.id, 'CRL signature', 'unsupported', 'CRL implementation is unavailable.');
-  }
-  try {
-    const verified = await crlObject.verify({ issuerCertificate: issuerObject });
-    return result(
-      document.id,
-      'CRL signature',
-      verified ? 'ok' : 'error',
-      verified ? `Signature verified with ${issuer.sourceName}.` : `Signature did not verify with ${issuer.sourceName}.`,
-      issuer.id
-    );
-  } catch (error) {
-    return result(document.id, 'CRL signature', 'unsupported', errorMessage(error), issuer.id);
-  }
+  return verifyDocumentSignature(document, issuer);
+}
+
+function signatureResult(
+  document: X509CertificateDocument | X509CrlDocument,
+  issuer: X509CertificateDocument,
+  verified: boolean
+): LocalValidationResult {
+  return result(
+    document.id,
+    document.kind === 'certificate' ? 'Certificate signature' : 'CRL signature',
+    verified ? 'ok' : 'error',
+    verified ? `Signature verified with ${issuer.sourceName}.` : `Signature did not verify with ${issuer.sourceName}.`,
+    issuer.id
+  );
 }
 
 function result(
