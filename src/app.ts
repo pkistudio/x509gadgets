@@ -1,4 +1,10 @@
-import { parseX509Object, type X509Document, type X509TreeNode } from './core';
+import {
+  parseX509Object,
+  toPolicyText,
+  X509GadgetsCore,
+  type X509Document,
+  type X509TreeNode
+} from './core';
 import derEditorIconUrl from '@pkistudio/dereditor/dereditor.ico';
 import pkistudioIconUrl from '@pkistudio/dereditor/pkistudio.ico';
 import { mountDerEditor } from './dereditor-adapter';
@@ -30,6 +36,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   const hasDerEditorTransfer = hasDerEditorTransferPayload();
   setDocumentIcon(hasDerEditorTransfer ? derEditorIconUrl : pkistudioIconUrl);
   mount.innerHTML = appTemplate();
+  initPaneResizers(mount);
 
   const fileInput = query<HTMLInputElement>(mount, '#x509FileInput');
   const tree = query<HTMLElement>(mount, '#x509Tree');
@@ -49,12 +56,40 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
 
   const loadMenuButton = query<HTMLButtonElement>(mount, '#x509LoadMenuButton');
   const saveMenuButton = query<HTMLButtonElement>(mount, '#x509SaveMenuButton');
+  const toolsMenuButton = query<HTMLButtonElement>(mount, '#x509ToolsMenuButton');
+  const sendToMenuButton = query<HTMLButtonElement>(mount, '#x509SendToMenuButton');
   const loadMenu = query<HTMLElement>(mount, '#x509LoadMenu');
   const saveMenu = query<HTMLElement>(mount, '#x509SaveMenu');
+  const toolsMenu = query<HTMLElement>(mount, '#x509ToolsMenu');
+  const sendToMenu = query<HTMLElement>(mount, '#x509SendToMenu');
   const aboutDialog = query<HTMLDialogElement>(mount, '#x509AboutDialog');
 
-  loadMenuButton.addEventListener('click', () => toggleMenu(loadMenu, loadMenuButton, saveMenu, saveMenuButton));
-  saveMenuButton.addEventListener('click', () => toggleMenu(saveMenu, saveMenuButton, loadMenu, loadMenuButton));
+  loadMenuButton.addEventListener('click', () => {
+    closeSendToMenu();
+    toggleMenu(loadMenu, loadMenuButton, [
+      [saveMenu, saveMenuButton],
+      [toolsMenu, toolsMenuButton]
+    ]);
+  });
+  saveMenuButton.addEventListener('click', () => {
+    closeSendToMenu();
+    toggleMenu(saveMenu, saveMenuButton, [
+      [loadMenu, loadMenuButton],
+      [toolsMenu, toolsMenuButton]
+    ]);
+  });
+  toolsMenuButton.addEventListener('click', () => {
+    closeSendToMenu();
+    toggleMenu(toolsMenu, toolsMenuButton, [
+      [loadMenu, loadMenuButton],
+      [saveMenu, saveMenuButton]
+    ]);
+  });
+  sendToMenuButton.addEventListener('click', () => {
+    const shouldOpen = sendToMenu.hidden;
+    sendToMenu.hidden = !shouldOpen;
+    sendToMenuButton.setAttribute('aria-expanded', String(shouldOpen));
+  });
   query<HTMLButtonElement>(mount, '#x509LoadFile').addEventListener('click', () => {
     closeMenus();
     fileInput.click();
@@ -73,6 +108,9 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     closeMenus();
     saveSelected('der');
   });
+  query<HTMLButtonElement>(mount, '#x509ClipboardPem').addEventListener('click', () => void copySelected('pem'));
+  query<HTMLButtonElement>(mount, '#x509ClipboardHex').addEventListener('click', () => void copySelected('hex'));
+  query<HTMLButtonElement>(mount, '#x509ClipboardPolicyText').addEventListener('click', () => void copySelected('policy'));
   query<HTMLButtonElement>(mount, '#x509ClearValidation').addEventListener('click', () => {
     validationResults = [];
     renderValidation();
@@ -178,6 +216,11 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     query<HTMLButtonElement>(mount, '#x509SavePem').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509SaveDer').disabled = !hasSelection;
     saveMenuButton.disabled = !hasSelection;
+    toolsMenuButton.disabled = !hasSelection;
+    sendToMenuButton.disabled = !hasSelection;
+    query<HTMLButtonElement>(mount, '#x509ClipboardPem').disabled = !hasSelection;
+    query<HTMLButtonElement>(mount, '#x509ClipboardHex').disabled = !hasSelection;
+    query<HTMLButtonElement>(mount, '#x509ClipboardPolicyText').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509Validate').disabled = documents.length === 0;
     query<HTMLButtonElement>(mount, '#x509Clear').disabled = documents.length === 0;
     crlSearch.hidden = selectedDocument?.kind !== 'crl';
@@ -263,6 +306,23 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
+  async function copySelected(format: 'pem' | 'hex' | 'policy'): Promise<void> {
+    closeMenus();
+    if (!selectedDocument) return;
+    const label = format === 'policy' ? 'Policy Text' : format.toUpperCase();
+    const text = format === 'pem'
+      ? selectedDocument.pem
+      : format === 'hex'
+        ? X509GadgetsCore.toHex(selectedDocument.bytes)
+        : toPolicyText(selectedDocument);
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus(`Copied ${selectedDocument.sourceName} to clipboard as ${label}.`);
+    } catch (error) {
+      setStatus(`Clipboard write failed: ${errorMessage(error)}`, true);
+    }
+  }
+
   function close(): void {
     closeMenus();
     documents = [];
@@ -295,8 +355,16 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   function closeMenus(): void {
     loadMenu.hidden = true;
     saveMenu.hidden = true;
+    toolsMenu.hidden = true;
     loadMenuButton.setAttribute('aria-expanded', 'false');
     saveMenuButton.setAttribute('aria-expanded', 'false');
+    toolsMenuButton.setAttribute('aria-expanded', 'false');
+    closeSendToMenu();
+  }
+
+  function closeSendToMenu(): void {
+    sendToMenu.hidden = true;
+    sendToMenuButton.setAttribute('aria-expanded', 'false');
   }
 
   return {
@@ -307,6 +375,126 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     validate: runValidation,
     close
   };
+}
+
+type PaneResizeConfig = {
+  splitter: HTMLElement;
+  orientation: 'vertical' | 'horizontal';
+  getSize: () => number;
+  setSize: (size: number) => void;
+  minSize: number;
+  maxSize: () => number;
+  pointerFactor?: 1 | -1;
+};
+
+function initPaneResizers(mount: Element): void {
+  const shell = query<HTMLElement>(mount, '.x509-shell');
+  const toolbar = query<HTMLElement>(mount, '.x509-toolbar');
+  const workspace = query<HTMLElement>(mount, '.x509-workspace');
+  const browser = query<HTMLElement>(mount, '.x509-browser');
+  const inspector = query<HTMLElement>(mount, '.x509-inspector');
+  const detail = query<HTMLElement>(mount, '.x509-detail');
+  const validation = query<HTMLElement>(mount, '.x509-validation-panel');
+  const operationLog = query<HTMLElement>(mount, '.x509-log-panel');
+  const configs: PaneResizeConfig[] = [
+    {
+      splitter: query<HTMLElement>(mount, '#x509BrowserSplitter'),
+      orientation: 'vertical',
+      getSize: () => browser.getBoundingClientRect().width,
+      setSize: (size) => workspace.style.setProperty('--browser-width', `${size}px`),
+      minSize: 220,
+      maxSize: () => workspace.clientWidth - 7 - 320 - 14
+    },
+    {
+      splitter: query<HTMLElement>(mount, '#x509InspectorSplitter'),
+      orientation: 'horizontal',
+      getSize: () => detail.getBoundingClientRect().height,
+      setSize: (size) => inspector.style.setProperty('--detail-height', `${size}px`),
+      minSize: 120,
+      maxSize: () => inspector.clientHeight - 7 - 180
+    },
+    {
+      splitter: query<HTMLElement>(mount, '#x509WorkspaceSplitter'),
+      orientation: 'horizontal',
+      getSize: () => validation.getBoundingClientRect().height,
+      setSize: (size) => shell.style.setProperty('--validation-height', `${size}px`),
+      minSize: 90,
+      maxSize: () => shell.clientHeight - toolbar.offsetHeight - operationLog.offsetHeight - 14 - 220,
+      pointerFactor: -1
+    },
+    {
+      splitter: query<HTMLElement>(mount, '#x509ValidationSplitter'),
+      orientation: 'horizontal',
+      getSize: () => operationLog.getBoundingClientRect().height,
+      setSize: (size) => shell.style.setProperty('--log-height', `${size}px`),
+      minSize: 70,
+      maxSize: () => shell.clientHeight - toolbar.offsetHeight - validation.offsetHeight - 14 - 220,
+      pointerFactor: -1
+    }
+  ];
+
+  for (const config of configs) setupPaneResize(shell, config);
+  window.addEventListener('resize', () => {
+    if (window.matchMedia('(max-width: 820px)').matches) return;
+    for (const config of configs) applyPaneSize(config, config.getSize());
+  });
+}
+
+function setupPaneResize(shell: HTMLElement, config: PaneResizeConfig): void {
+  const { splitter, orientation } = config;
+  const coordinate = (event: PointerEvent): number => orientation === 'vertical' ? event.clientX : event.clientY;
+  let startCoordinate = 0;
+  let startSize = 0;
+
+  const finish = (event: PointerEvent): void => {
+    if (!splitter.hasPointerCapture(event.pointerId)) return;
+    splitter.releasePointerCapture(event.pointerId);
+    splitter.classList.remove('active');
+    shell.classList.remove('resizing', 'resizing-columns');
+  };
+
+  splitter.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    startCoordinate = coordinate(event);
+    startSize = config.getSize();
+    splitter.setPointerCapture(event.pointerId);
+    splitter.classList.add('active');
+    shell.classList.add('resizing');
+    shell.classList.toggle('resizing-columns', orientation === 'vertical');
+    event.preventDefault();
+  });
+  splitter.addEventListener('pointermove', (event) => {
+    if (!splitter.hasPointerCapture(event.pointerId)) return;
+    const delta = coordinate(event) - startCoordinate;
+    applyPaneSize(config, startSize + (delta * (config.pointerFactor ?? 1)));
+  });
+  splitter.addEventListener('pointerup', finish);
+  splitter.addEventListener('pointercancel', finish);
+  splitter.addEventListener('keydown', (event) => {
+    const previousKey = orientation === 'vertical' ? 'ArrowLeft' : 'ArrowUp';
+    const nextKey = orientation === 'vertical' ? 'ArrowRight' : 'ArrowDown';
+    if (event.key === 'Home') {
+      applyPaneSize(config, config.minSize);
+    } else if (event.key === 'End') {
+      applyPaneSize(config, config.maxSize());
+    } else if (event.key === previousKey || event.key === nextKey) {
+      const coordinateDelta = event.key === previousKey ? -16 : 16;
+      applyPaneSize(config, config.getSize() + (coordinateDelta * (config.pointerFactor ?? 1)));
+    } else {
+      return;
+    }
+    event.preventDefault();
+  });
+  applyPaneSize(config, config.getSize());
+}
+
+function applyPaneSize(config: PaneResizeConfig, requestedSize: number): void {
+  const maxSize = Math.max(config.minSize, config.maxSize());
+  const size = Math.round(Math.min(maxSize, Math.max(config.minSize, requestedSize)));
+  config.setSize(size);
+  config.splitter.setAttribute('aria-valuemin', String(config.minSize));
+  config.splitter.setAttribute('aria-valuemax', String(Math.round(maxSize)));
+  config.splitter.setAttribute('aria-valuenow', String(size));
 }
 
 function appTemplate(): string {
@@ -334,6 +522,17 @@ function appTemplate(): string {
               </div>
             </div>
             <button id="x509Clear" type="button" disabled>Close</button>
+            <div class="x509-menu-group">
+              <button id="x509ToolsMenuButton" type="button" aria-haspopup="menu" aria-expanded="false" disabled>Tools</button>
+              <div id="x509ToolsMenu" class="x509-submenu x509-tools-menu" role="menu" hidden>
+                <button id="x509SendToMenuButton" class="x509-nested-menu-button" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" disabled>Send to</button>
+                <div id="x509SendToMenu" class="x509-nested-submenu" role="menu" aria-label="Send to" hidden>
+                  <button id="x509ClipboardPem" type="button" role="menuitem" disabled>Clipboard as PEM</button>
+                  <button id="x509ClipboardHex" type="button" role="menuitem" disabled>Clipboard as HEX</button>
+                  <button id="x509ClipboardPolicyText" type="button" role="menuitem" disabled>Clipboard as Policy Text</button>
+                </div>
+              </div>
+            </div>
             <input id="x509FileInput" type="file" accept=".cer,.crt,.der,.pem,.crl,application/pkix-cert,application/pkix-crl" hidden />
           </nav>
           <section class="x509-browser-body">
@@ -343,16 +542,19 @@ function appTemplate(): string {
             </section>
           </section>
         </aside>
+        <div id="x509BrowserSplitter" class="x509-pane-splitter x509-vertical-splitter" role="separator" aria-label="Resize structure and inspector panes" aria-orientation="vertical" tabindex="0"></div>
         <section class="x509-inspector" aria-label="Selected document">
           <section id="x509Detail" class="x509-detail" aria-label="Semantic details"></section>
-          <div class="x509-viewer-divider" aria-hidden="true"></div>
+          <div id="x509InspectorSplitter" class="x509-pane-splitter x509-horizontal-splitter x509-viewer-divider" role="separator" aria-label="Resize semantic details and ASN.1 viewer" aria-orientation="horizontal" tabindex="0"></div>
           <section id="x509DerViewer" class="x509-viewer" aria-label="Read-only ASN.1 viewer"></section>
         </section>
       </section>
+      <div id="x509WorkspaceSplitter" class="x509-pane-splitter x509-horizontal-splitter x509-shell-splitter" role="separator" aria-label="Resize workspace and local validation panes" aria-orientation="horizontal" tabindex="0"></div>
       <section class="x509-validation-panel">
         <header><strong>Local validation</strong><span><button id="x509Validate" type="button" disabled>Validate locally</button><button id="x509ClearValidation" type="button">Clear</button></span></header>
         <div id="x509Validation"></div>
       </section>
+      <div id="x509ValidationSplitter" class="x509-pane-splitter x509-horizontal-splitter x509-shell-splitter" role="separator" aria-label="Resize local validation and operation log panes" aria-orientation="horizontal" tabindex="0"></div>
       <section class="x509-log-panel" aria-label="Operation log">
         <header><p id="x509Status" class="x509-status" role="status">All processing is local. No remote certificate or CRL retrieval is available.</p><button id="x509ClearLog" type="button">Clear</button></header>
         <div id="x509OperationLog" class="x509-operation-log" role="log" aria-live="polite"></div>
@@ -368,10 +570,16 @@ function appTemplate(): string {
     </main>`;
 }
 
-function toggleMenu(menu: HTMLElement, button: HTMLButtonElement, otherMenu: HTMLElement, otherButton: HTMLButtonElement): void {
+function toggleMenu(
+  menu: HTMLElement,
+  button: HTMLButtonElement,
+  otherMenus: ReadonlyArray<readonly [HTMLElement, HTMLButtonElement]>
+): void {
   const shouldOpen = menu.hidden;
-  otherMenu.hidden = true;
-  otherButton.setAttribute('aria-expanded', 'false');
+  for (const [otherMenu, otherButton] of otherMenus) {
+    otherMenu.hidden = true;
+    otherButton.setAttribute('aria-expanded', 'false');
+  }
   menu.hidden = !shouldOpen;
   button.setAttribute('aria-expanded', String(shouldOpen));
 }
