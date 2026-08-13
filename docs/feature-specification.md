@@ -48,9 +48,9 @@ selected ASN.1 subtree in a standalone editable DerEditor view within the same
 local origin, where normal DerEditor edit and save actions are available.
 
 The normal X.509 Gadgets tab uses the published
-`@pkistudio/dereditor/pkistudio.ico` package asset. A dedicated icon for the
-standalone DerEditor transfer tab remains unset until DerEditor publishes that
-icon through a stable package export.
+`@pkistudio/dereditor/pkistudio.ico` package asset. Standalone DerEditor
+transfer tabs use the separately published
+`@pkistudio/dereditor/dereditor.ico` package asset.
 
 ## Local validation
 

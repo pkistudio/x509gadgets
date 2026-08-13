@@ -7,8 +7,9 @@ name begins with `@pkistudio/`. It must be installed from npm at an exact
 version and used only through exports declared by its `package.json`.
 
 This includes static assets: X.509 Gadgets may import the published
-`@pkistudio/dereditor/pkistudio.ico` subpath, but must not reach into
-DerEditor's internal `app/static` directory for application-specific icons.
+`@pkistudio/dereditor/pkistudio.ico` and
+`@pkistudio/dereditor/dereditor.ico` subpaths, but must not reach into
+DerEditor's internal `app/static` directory for icons.
 
 The project must not:
 
