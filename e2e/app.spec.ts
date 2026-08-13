@@ -121,6 +121,22 @@ test('renders ASN.1 for every semantic tree item', async ({ page }) => {
   }
 });
 
+test('scrolls the CRL ASN.1 viewer within the lower inspector pane', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openApp(page);
+  await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
+
+  const viewer = page.locator('#x509DerViewer .viewer');
+  await expect(viewer).toBeVisible();
+  const dimensions = await viewer.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight
+  }));
+  expect(dimensions.scrollHeight).toBeGreaterThan(dimensions.clientHeight);
+  await viewer.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  await expect.poll(() => viewer.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+});
+
 test('opens a DerEditor Send to subtree in an editable standalone viewer window', async ({ page }) => {
   await openApp(page);
   await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
