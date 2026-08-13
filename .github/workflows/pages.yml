@@ -78,7 +78,7 @@ jobs:
           path: dist
 
       - name: Retain deployed source for verification
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: x509gadgets-pages-source
           path: dist
@@ -94,7 +94,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Download deployed source
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: x509gadgets-pages-source
           path: ${{ runner.temp }}/x509gadgets-pages-source
