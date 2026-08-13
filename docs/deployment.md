@@ -2,39 +2,54 @@
 
 ## Deployment model
 
-The `GitHub Pages` workflow builds the application on pushes to `main` and on
-manual dispatch. It runs the dependency audit, unit and policy tests, strict
-TypeScript checks, production build, and Chromium acceptance suite before it
-uploads `dist` as the Pages artifact.
+`.github/workflows/pages.yml` deploys after every push to `main` and can also
+be started manually. The build job installs from the lockfile, audits
+dependencies, runs unit and policy tests, performs strict TypeScript checking,
+builds the production application, runs the Chromium acceptance suite, checks
+the npm package contents, and verifies the local-only Content Security Policy.
 
-The deploy job receives only that validated artifact. The workflow grants
-read-only repository contents plus the `pages: write` and `id-token: write`
-permissions required by GitHub Pages. It does not publish an npm package or a
-GitHub release.
+Only the validated `dist` directory is uploaded as the Pages artifact. The
+deploy job publishes that artifact to the `github-pages` environment, downloads
+every public file, and compares it byte-for-byte with the retained build output.
+The expected site is:
 
-## First deployment
+```text
+https://pkistudio.github.io/x509gadgets/
+```
 
-An administrator must select **Settings > Pages > Build and deployment >
-Source > GitHub Actions** once for this repository. The standard workflow token
-cannot enable Pages for a repository where Pages has never been configured.
-After that setting is saved, merge to `main` or manually run the `GitHub Pages`
-workflow.
+The Release workflow refuses to release a `main` commit until that exact commit
+has a successful `github-pages` deployment.
 
-The expected project site is `https://pkistudio.github.io/x509gadgets/`.
-Relative asset paths in the Vite build allow the same `dist` directory to work
-under this repository subpath and in local preview.
+## Repository setup
+
+An administrator must open **Settings → Pages → Build and deployment** and set
+**Source** to **GitHub Actions**. Do not create a `gh-pages` branch.
+
+Under **Settings → Environments**, confirm an environment named exactly
+`github-pages` exists. Configure it to allow only `main`, with no required
+reviewers, wait timer, custom protection rules, secrets, or variables. The
+workflow uses only `contents: read`, `pages: write`, and `id-token: write`.
+
+The repository is currently configured for Actions-based Pages and HTTPS, but
+these administrator settings must be preserved if the repository is moved or
+recreated.
 
 ## Local verification
 
 ```sh
-npm install
+npm ci
 npm run test:e2e:install
 npm test
 npm run check
-npm run verify:browser
+npm run build
+npm run test:e2e
 npm run pack:dry-run
 ```
 
-The deployment also checks the production Content Security Policy for
-`connect-src 'none'` and rejects remote transport primitives in the
-application entry modules.
+Relative Vite asset paths allow the same `dist` directory to run under the
+repository subpath and in local preview.
+
+GitHub documents the required artifact/deploy job model in
+[Using custom workflows with GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+and the source setting in
+[Configuring a publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
