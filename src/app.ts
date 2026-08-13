@@ -9,10 +9,12 @@ import derEditorIconUrl from '@pkistudio/dereditor/dereditor.ico';
 import pkistudioIconUrl from '@pkistudio/dereditor/pkistudio.ico';
 import { mountDerEditor } from './dereditor-adapter';
 import {
+  findCertificateRevocation,
   validateLocalDocuments,
   verifyDocumentSignature,
   type LocalValidationResult
 } from './validation';
+import type { X509CrlDocument } from './model';
 import { X509GADGETS_VERSION } from './version';
 
 export type InitX509GadgetsOptions = {
@@ -41,6 +43,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
 
   const fileInput = query<HTMLInputElement>(mount, '#x509FileInput');
   const issuerFileInput = query<HTMLInputElement>(mount, '#x509IssuerFileInput');
+  const revocationCertificateFileInput = query<HTMLInputElement>(mount, '#x509RevocationCertificateFileInput');
   const tree = query<HTMLElement>(mount, '#x509Tree');
   const detail = query<HTMLElement>(mount, '#x509Detail');
   const viewerMount = query<HTMLElement>(mount, '#x509DerViewer');
@@ -61,11 +64,13 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   const toolsMenuButton = query<HTMLButtonElement>(mount, '#x509ToolsMenuButton');
   const sendToMenuButton = query<HTMLButtonElement>(mount, '#x509SendToMenuButton');
   const verifyIssuerMenuButton = query<HTMLButtonElement>(mount, '#x509VerifyIssuerMenuButton');
+  const findSerialMenuButton = query<HTMLButtonElement>(mount, '#x509FindSerialMenuButton');
   const loadMenu = query<HTMLElement>(mount, '#x509LoadMenu');
   const saveMenu = query<HTMLElement>(mount, '#x509SaveMenu');
   const toolsMenu = query<HTMLElement>(mount, '#x509ToolsMenu');
   const sendToMenu = query<HTMLElement>(mount, '#x509SendToMenu');
   const verifyIssuerMenu = query<HTMLElement>(mount, '#x509VerifyIssuerMenu');
+  const findSerialMenu = query<HTMLElement>(mount, '#x509FindSerialMenu');
   const aboutDialog = query<HTMLDialogElement>(mount, '#x509AboutDialog');
 
   loadMenuButton.addEventListener('click', () => {
@@ -91,15 +96,24 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   });
   sendToMenuButton.addEventListener('click', () => {
     closeVerifyIssuerMenu();
+    closeFindSerialMenu();
     const shouldOpen = sendToMenu.hidden;
     sendToMenu.hidden = !shouldOpen;
     sendToMenuButton.setAttribute('aria-expanded', String(shouldOpen));
   });
   verifyIssuerMenuButton.addEventListener('click', () => {
     closeSendToMenu();
+    closeFindSerialMenu();
     const shouldOpen = verifyIssuerMenu.hidden;
     verifyIssuerMenu.hidden = !shouldOpen;
     verifyIssuerMenuButton.setAttribute('aria-expanded', String(shouldOpen));
+  });
+  findSerialMenuButton.addEventListener('click', () => {
+    closeSendToMenu();
+    closeVerifyIssuerMenu();
+    const shouldOpen = findSerialMenu.hidden;
+    findSerialMenu.hidden = !shouldOpen;
+    findSerialMenuButton.setAttribute('aria-expanded', String(shouldOpen));
   });
   query<HTMLButtonElement>(mount, '#x509LoadFile').addEventListener('click', () => {
     closeMenus();
@@ -131,6 +145,15 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     closeMenus();
     void verifyWithIssuerClipboard();
   });
+  query<HTMLButtonElement>(mount, '#x509FindSerialFile').addEventListener('click', () => {
+    closeMenus();
+    revocationCertificateFileInput.value = '';
+    revocationCertificateFileInput.click();
+  });
+  query<HTMLButtonElement>(mount, '#x509FindSerialClipboard').addEventListener('click', () => {
+    closeMenus();
+    void findSerialFromClipboard();
+  });
   query<HTMLButtonElement>(mount, '#x509ClearValidation').addEventListener('click', () => {
     validationResults = [];
     renderValidation();
@@ -144,6 +167,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   query<HTMLButtonElement>(mount, '#x509CloseAbout').addEventListener('click', () => aboutDialog.close());
   fileInput.addEventListener('change', () => void loadFiles(fileInput.files));
   issuerFileInput.addEventListener('change', () => void verifyWithIssuerFile(issuerFileInput.files));
+  revocationCertificateFileInput.addEventListener('change', () => void findSerialFromFile(revocationCertificateFileInput.files));
   crlSearch.addEventListener('input', renderTree);
   tree.addEventListener('click', selectTreeNodeFromEvent);
   tree.addEventListener('keydown', activateOnKeyboard);
@@ -228,6 +252,43 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     );
   }
 
+  async function findSerialFromFile(files: FileList | null): Promise<void> {
+    const file = files?.[0];
+    const target = selectedDocument;
+    if (!file || target?.kind !== 'crl') return;
+    try {
+      findSerialWithCertificateInput(target, new Uint8Array(await file.arrayBuffer()), file.name);
+    } catch (error) {
+      setStatus(`CRL serial lookup failed: ${errorMessage(error)}`, true, 'lookup');
+    } finally {
+      revocationCertificateFileInput.value = '';
+    }
+  }
+
+  async function findSerialFromClipboard(): Promise<void> {
+    const target = selectedDocument;
+    if (target?.kind !== 'crl') return;
+    try {
+      const text = await navigator.clipboard.readText();
+      findSerialWithCertificateInput(target, text, 'clipboard-certificate.txt');
+    } catch (error) {
+      setStatus(`CRL serial lookup failed: ${errorMessage(error)}`, true, 'lookup');
+    }
+  }
+
+  function findSerialWithCertificateInput(
+    target: X509CrlDocument,
+    input: string | Uint8Array,
+    sourceName: string
+  ): void {
+    const certificate = parseX509Object(input, { sourceName, kind: 'certificate' });
+    if (certificate.kind !== 'certificate') throw new Error('The selected object is not a certificate.');
+    const lookupResult = findCertificateRevocation(target, certificate);
+    validationResults = [lookupResult];
+    renderValidation();
+    setStatus(`CRL serial lookup: ${lookupResult.summary}`, lookupResult.status === 'error', 'lookup');
+  }
+
   function loadObject(
     input: string | Uint8Array | ArrayBuffer | ArrayBufferView,
     sourceName?: string
@@ -281,11 +342,17 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     toolsMenuButton.disabled = !hasSelection;
     sendToMenuButton.disabled = !hasSelection;
     verifyIssuerMenuButton.disabled = !hasSelection;
+    const hasCrlSelection = selectedDocument?.kind === 'crl';
+    findSerialMenuButton.hidden = !hasCrlSelection;
+    findSerialMenuButton.disabled = !hasCrlSelection;
+    if (!hasCrlSelection) closeFindSerialMenu();
     query<HTMLButtonElement>(mount, '#x509ClipboardPem').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509ClipboardHex').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509ClipboardPolicyText').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509VerifyIssuerFile').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509VerifyIssuerClipboard').disabled = !hasSelection;
+    query<HTMLButtonElement>(mount, '#x509FindSerialFile').disabled = !hasCrlSelection;
+    query<HTMLButtonElement>(mount, '#x509FindSerialClipboard').disabled = !hasCrlSelection;
     query<HTMLButtonElement>(mount, '#x509Validate').disabled = documents.length === 0;
     query<HTMLButtonElement>(mount, '#x509Clear').disabled = documents.length === 0;
     crlSearch.hidden = selectedDocument?.kind !== 'crl';
@@ -350,7 +417,10 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     }
     validation.innerHTML = `<table><thead><tr><th>Object</th><th>Check</th><th>Status</th><th>Result</th></tr></thead><tbody>${validationResults.map((entry) => {
       const document = documents.find((candidate) => candidate.id === entry.documentId);
-      return `<tr class="${entry.status}"><td>${escapeHtml(document?.sourceName ?? entry.documentId)}</td><td>${escapeHtml(entry.check)}</td><td>${escapeHtml(entry.status.toUpperCase())}</td><td>${escapeHtml(entry.summary)}</td></tr>`;
+      const details = entry.details?.length
+        ? `<dl class="x509-validation-details">${entry.details.map((item) => `<div><dt>${escapeHtml(item.label)}</dt><dd>${renderInertValue(item.value)}</dd></div>`).join('')}</dl>`
+        : '';
+      return `<tr class="${entry.status}"><td>${escapeHtml(document?.sourceName ?? entry.documentId)}</td><td>${escapeHtml(entry.check)}</td><td>${escapeHtml(entry.status.toUpperCase())}</td><td><p>${escapeHtml(entry.summary)}</p>${details}</td></tr>`;
     }).join('')}</tbody></table>`;
   }
 
@@ -437,9 +507,15 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     verifyIssuerMenuButton.setAttribute('aria-expanded', 'false');
   }
 
+  function closeFindSerialMenu(): void {
+    findSerialMenu.hidden = true;
+    findSerialMenuButton.setAttribute('aria-expanded', 'false');
+  }
+
   function closeNestedToolMenus(): void {
     closeSendToMenu();
     closeVerifyIssuerMenu();
+    closeFindSerialMenu();
   }
 
   return {
@@ -611,10 +687,16 @@ function appTemplate(): string {
                   <button id="x509VerifyIssuerFile" type="button" role="menuitem" disabled>File</button>
                   <button id="x509VerifyIssuerClipboard" type="button" role="menuitem" disabled>Clipboard</button>
                 </div>
+                <button id="x509FindSerialMenuButton" class="x509-nested-menu-button" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" hidden disabled>Find SerialNumber of Cert from</button>
+                <div id="x509FindSerialMenu" class="x509-nested-submenu" role="menu" aria-label="Find SerialNumber of Cert from" hidden>
+                  <button id="x509FindSerialFile" type="button" role="menuitem" disabled>File</button>
+                  <button id="x509FindSerialClipboard" type="button" role="menuitem" disabled>Clipboard</button>
+                </div>
               </div>
             </div>
             <input id="x509FileInput" type="file" accept=".cer,.crt,.der,.pem,.crl,application/pkix-cert,application/pkix-crl" hidden />
             <input id="x509IssuerFileInput" type="file" accept=".cer,.crt,.der,.pem,application/pkix-cert,application/x-x509-ca-cert" hidden />
+            <input id="x509RevocationCertificateFileInput" type="file" accept=".cer,.crt,.der,.pem,application/pkix-cert" hidden />
           </nav>
           <section class="x509-browser-body">
             <section class="x509-structure">

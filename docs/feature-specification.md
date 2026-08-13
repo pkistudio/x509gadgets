@@ -66,6 +66,14 @@ current certificate or CRL, verifies only its cryptographic signature with the
 supplied certificate's public key, and reports the result in both Local
 validation and the operation log. File-dialog cancellation performs no action.
 
+When the current document is a CRL, **Tools > Find SerialNumber of Cert from**
+accepts a certificate from a file dialog or PEM/HEX clipboard text. It retains
+the current CRL, checks the certificate serial against its revoked entries, and
+reports the result in Local validation and the operation log. A matching entry
+shows the serial number, revocation date, and CRL-entry extension information.
+The submenu is hidden for certificates, and file-dialog cancellation performs
+no action.
+
 Every semantic tree item supplies an ASN.1 representation to the embedded
 read-only DerEditor. DerEditor's **Send to > New Window** action opens the
 selected ASN.1 subtree in a standalone editable DerEditor view within the same

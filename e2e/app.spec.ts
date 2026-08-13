@@ -160,6 +160,73 @@ test('verifies a CRL signature with PEM or HEX issuer certificates from the clip
   await expect(page.locator('#x509Tree')).toContainText('Revoked Certificates (1)');
 });
 
+test('finds a certificate serial in a CRL from a file and shows revocation details', async ({ page }) => {
+  await openApp(page);
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
+  await page.locator('#x509ToolsMenuButton').click();
+  await expect(page.locator('#x509FindSerialMenuButton')).toBeHidden();
+  await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
+
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await openFindSerialMenu(page);
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({
+    name: 'revoked-cert.pem',
+    mimeType: 'application/x-pem-file',
+    buffer: Buffer.from(REVOKED_CERTIFICATE_PEM)
+  });
+
+  const localValidation = page.locator('#x509Validation');
+  await expect(localValidation).toContainText('CRL serial lookup');
+  await expect(localValidation).toContainText('ERROR');
+  await expect(localValidation).toContainText('Serial Number');
+  await expect(localValidation).toContainText('1000');
+  await expect(localValidation).toContainText('Revocation Date');
+  await expect(localValidation).toContainText('2026-08-12T22:40:43.000Z');
+  await expect(localValidation).toContainText('CRL Entry Extension 1 OID');
+  await expect(localValidation).toContainText('2.5.29.21');
+  await expect(localValidation).toContainText('cRLReason');
+  await expect(page.locator('#x509OperationLog')).toContainText('CRL serial lookup: Serial 1000 is present');
+  await expect(page.locator('#x509OperationLog .x509-log-entry').last()).toContainText('lookup');
+  await expect(page.locator('#x509Tree')).toContainText('Revoked Certificates (1)');
+});
+
+test('does not perform a CRL serial lookup when certificate file selection is cancelled', async ({ page }) => {
+  await openApp(page);
+  await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
+
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await openFindSerialMenu(page);
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await fileChooserPromise;
+
+  await expect(page.locator('#x509Validation')).not.toContainText('CRL serial lookup');
+  await expect(page.locator('#x509OperationLog')).not.toContainText('CRL serial lookup');
+});
+
+test('finds present and absent certificate serials from PEM or HEX clipboard text', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+    origin: 'http://127.0.0.1:4173'
+  });
+  await openApp(page);
+  await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
+
+  await writeClipboard(page, REVOKED_CERTIFICATE_PEM);
+  await openFindSerialMenu(page);
+  await page.getByRole('menuitem', { name: 'Clipboard', exact: true }).click();
+  await expect(page.locator('#x509Validation')).toContainText('Serial 1000 is present');
+  await expect(page.locator('#x509Validation')).toContainText('ERROR');
+
+  await writeClipboard(page, pemToHex(CA_CERTIFICATE_PEM));
+  await openFindSerialMenu(page);
+  await page.getByRole('menuitem', { name: 'Clipboard', exact: true }).click();
+  await expect(page.locator('#x509Validation')).toContainText('is not present');
+  await expect(page.locator('#x509Validation')).toContainText('OK');
+  await expect(page.locator('#x509OperationLog')).toContainText('CRL serial lookup');
+  await expect(page.locator('#x509Tree')).toContainText('Revoked Certificates (1)');
+});
+
 test('renders ASN.1 for every semantic tree item', async ({ page }) => {
   await openApp(page);
   await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
@@ -291,6 +358,12 @@ async function copyFromToolsMenu(page: Page, itemName: string): Promise<void> {
 async function openVerifyIssuerMenu(page: Page): Promise<void> {
   await page.locator('#x509ToolsMenuButton').click();
   await page.locator('#x509VerifyIssuerMenuButton').click();
+}
+
+async function openFindSerialMenu(page: Page): Promise<void> {
+  const toolsButton = page.locator('#x509ToolsMenuButton');
+  if (await toolsButton.getAttribute('aria-expanded') !== 'true') await toolsButton.click();
+  await page.locator('#x509FindSerialMenuButton').click();
 }
 
 async function readClipboard(page: Page): Promise<string> {

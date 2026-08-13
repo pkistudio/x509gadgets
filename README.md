@@ -52,9 +52,13 @@ if (object.kind === 'certificate') {
 ## Local validation
 
 ```ts
-import { validateLocalDocuments } from '@pkistudio/x509gadgets/validation';
+import {
+  findCertificateRevocation,
+  validateLocalDocuments
+} from '@pkistudio/x509gadgets/validation';
 
 const results = await validateLocalDocuments([issuer, certificate, crl]);
+const revocationResult = findCertificateRevocation(crl, certificate);
 ```
 
 Only supplied objects participate in validation. A missing issuer or CRL is
