@@ -88,11 +88,16 @@ JSON object keys cannot be compared reliably.
 ## Validation
 
 `@pkistudio/x509gadgets/validation` exports `validateLocalDocuments(documents,
-options?)`. It never retrieves missing issuers or revocation information.
+options?)` and `verifyDocumentSignature(document, issuerCertificate)`. Neither
+operation retrieves missing issuers or revocation information.
 
 Results use `ok`, `error`, `warning`, `info`, or `unsupported`. Issuer
 candidates are matched by distinguished name and, when available, AKI/SKI.
 Certificate and CRL signatures are verified through PKIjs and WebCrypto.
+`verifyDocumentSignature` uses only the explicitly supplied issuer
+certificate's public key to verify the target certificate or CRL signature. It
+does not build or validate a certification path and does not apply CA, key
+usage, trust-anchor, or remote-retrieval policy.
 
 ## Browser application
 

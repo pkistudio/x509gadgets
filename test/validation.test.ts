@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseX509Object } from '../src/core.ts';
-import { validateLocalDocuments } from '../src/validation.ts';
+import { validateLocalDocuments, verifyDocumentSignature, X509GadgetsValidation } from '../src/validation.ts';
 import {
   CA_CERTIFICATE_PEM,
   REVOKED_CERTIFICATE_PEM,
@@ -29,4 +29,22 @@ test('reports missing local issuers as information, not a network plan', async (
   });
   assert.ok(results.some((entry) => entry.check === 'Certificate signature' && entry.status === 'info'));
   assert.ok(results.some((entry) => entry.check === 'CRL lookup' && entry.status === 'info'));
+});
+
+test('verifies a certificate or CRL signature with an explicitly supplied issuer certificate', async () => {
+  const ca = parseX509Object(CA_CERTIFICATE_PEM, { sourceName: 'explicit-ca.pem' });
+  const leaf = parseX509Object(REVOKED_CERTIFICATE_PEM, { sourceName: 'leaf.pem' });
+  const crl = parseX509Object(TEST_CRL_PEM, { sourceName: 'test.crl.pem' });
+  assert.equal(ca.kind, 'certificate');
+
+  const certificateResult = await verifyDocumentSignature(leaf, ca);
+  assert.equal(certificateResult.check, 'Certificate signature');
+  assert.equal(certificateResult.status, 'ok');
+  assert.equal(certificateResult.relatedDocumentId, ca.id);
+
+  const crlResult = await verifyDocumentSignature(crl, ca);
+  assert.equal(crlResult.check, 'CRL signature');
+  assert.equal(crlResult.status, 'ok');
+  assert.equal(crlResult.relatedDocumentId, ca.id);
+  assert.equal(X509GadgetsValidation.verifyDocumentSignature, verifyDocumentSignature);
 });

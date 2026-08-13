@@ -10,6 +10,7 @@ import pkistudioIconUrl from '@pkistudio/dereditor/pkistudio.ico';
 import { mountDerEditor } from './dereditor-adapter';
 import {
   validateLocalDocuments,
+  verifyDocumentSignature,
   type LocalValidationResult
 } from './validation';
 import { X509GADGETS_VERSION } from './version';
@@ -39,6 +40,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   initPaneResizers(mount);
 
   const fileInput = query<HTMLInputElement>(mount, '#x509FileInput');
+  const issuerFileInput = query<HTMLInputElement>(mount, '#x509IssuerFileInput');
   const tree = query<HTMLElement>(mount, '#x509Tree');
   const detail = query<HTMLElement>(mount, '#x509Detail');
   const viewerMount = query<HTMLElement>(mount, '#x509DerViewer');
@@ -58,37 +60,46 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   const saveMenuButton = query<HTMLButtonElement>(mount, '#x509SaveMenuButton');
   const toolsMenuButton = query<HTMLButtonElement>(mount, '#x509ToolsMenuButton');
   const sendToMenuButton = query<HTMLButtonElement>(mount, '#x509SendToMenuButton');
+  const verifyIssuerMenuButton = query<HTMLButtonElement>(mount, '#x509VerifyIssuerMenuButton');
   const loadMenu = query<HTMLElement>(mount, '#x509LoadMenu');
   const saveMenu = query<HTMLElement>(mount, '#x509SaveMenu');
   const toolsMenu = query<HTMLElement>(mount, '#x509ToolsMenu');
   const sendToMenu = query<HTMLElement>(mount, '#x509SendToMenu');
+  const verifyIssuerMenu = query<HTMLElement>(mount, '#x509VerifyIssuerMenu');
   const aboutDialog = query<HTMLDialogElement>(mount, '#x509AboutDialog');
 
   loadMenuButton.addEventListener('click', () => {
-    closeSendToMenu();
+    closeNestedToolMenus();
     toggleMenu(loadMenu, loadMenuButton, [
       [saveMenu, saveMenuButton],
       [toolsMenu, toolsMenuButton]
     ]);
   });
   saveMenuButton.addEventListener('click', () => {
-    closeSendToMenu();
+    closeNestedToolMenus();
     toggleMenu(saveMenu, saveMenuButton, [
       [loadMenu, loadMenuButton],
       [toolsMenu, toolsMenuButton]
     ]);
   });
   toolsMenuButton.addEventListener('click', () => {
-    closeSendToMenu();
+    closeNestedToolMenus();
     toggleMenu(toolsMenu, toolsMenuButton, [
       [loadMenu, loadMenuButton],
       [saveMenu, saveMenuButton]
     ]);
   });
   sendToMenuButton.addEventListener('click', () => {
+    closeVerifyIssuerMenu();
     const shouldOpen = sendToMenu.hidden;
     sendToMenu.hidden = !shouldOpen;
     sendToMenuButton.setAttribute('aria-expanded', String(shouldOpen));
+  });
+  verifyIssuerMenuButton.addEventListener('click', () => {
+    closeSendToMenu();
+    const shouldOpen = verifyIssuerMenu.hidden;
+    verifyIssuerMenu.hidden = !shouldOpen;
+    verifyIssuerMenuButton.setAttribute('aria-expanded', String(shouldOpen));
   });
   query<HTMLButtonElement>(mount, '#x509LoadFile').addEventListener('click', () => {
     closeMenus();
@@ -111,6 +122,15 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   query<HTMLButtonElement>(mount, '#x509ClipboardPem').addEventListener('click', () => void copySelected('pem'));
   query<HTMLButtonElement>(mount, '#x509ClipboardHex').addEventListener('click', () => void copySelected('hex'));
   query<HTMLButtonElement>(mount, '#x509ClipboardPolicyText').addEventListener('click', () => void copySelected('policy'));
+  query<HTMLButtonElement>(mount, '#x509VerifyIssuerFile').addEventListener('click', () => {
+    closeMenus();
+    issuerFileInput.value = '';
+    issuerFileInput.click();
+  });
+  query<HTMLButtonElement>(mount, '#x509VerifyIssuerClipboard').addEventListener('click', () => {
+    closeMenus();
+    void verifyWithIssuerClipboard();
+  });
   query<HTMLButtonElement>(mount, '#x509ClearValidation').addEventListener('click', () => {
     validationResults = [];
     renderValidation();
@@ -123,6 +143,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   query<HTMLButtonElement>(mount, '#x509About').addEventListener('click', () => aboutDialog.showModal());
   query<HTMLButtonElement>(mount, '#x509CloseAbout').addEventListener('click', () => aboutDialog.close());
   fileInput.addEventListener('change', () => void loadFiles(fileInput.files));
+  issuerFileInput.addEventListener('change', () => void verifyWithIssuerFile(issuerFileInput.files));
   crlSearch.addEventListener('input', renderTree);
   tree.addEventListener('click', selectTreeNodeFromEvent);
   tree.addEventListener('keydown', activateOnKeyboard);
@@ -164,6 +185,47 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     } catch (error) {
       setStatus(`Clipboard load failed: ${errorMessage(error)}`, true);
     }
+  }
+
+  async function verifyWithIssuerFile(files: FileList | null): Promise<void> {
+    const file = files?.[0];
+    const target = selectedDocument;
+    if (!file || !target) return;
+    try {
+      await verifyWithIssuerInput(target, new Uint8Array(await file.arrayBuffer()), file.name);
+    } catch (error) {
+      setStatus(`Issuer certificate verification failed: ${errorMessage(error)}`, true, 'verify');
+    } finally {
+      issuerFileInput.value = '';
+    }
+  }
+
+  async function verifyWithIssuerClipboard(): Promise<void> {
+    const target = selectedDocument;
+    if (!target) return;
+    try {
+      const text = await navigator.clipboard.readText();
+      await verifyWithIssuerInput(target, text, 'clipboard-issuer.txt');
+    } catch (error) {
+      setStatus(`Issuer certificate verification failed: ${errorMessage(error)}`, true, 'verify');
+    }
+  }
+
+  async function verifyWithIssuerInput(
+    target: X509Document,
+    input: string | Uint8Array,
+    sourceName: string
+  ): Promise<void> {
+    const issuer = parseX509Object(input, { sourceName, kind: 'certificate' });
+    if (issuer.kind !== 'certificate') throw new Error('The selected issuer object is not a certificate.');
+    const result = await verifyDocumentSignature(target, issuer);
+    validationResults = [result];
+    renderValidation();
+    setStatus(
+      `${target.kind === 'certificate' ? 'Certificate' : 'CRL'} signature check: ${result.summary}`,
+      result.status === 'error' || result.status === 'unsupported',
+      'verify'
+    );
   }
 
   function loadObject(
@@ -218,9 +280,12 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     saveMenuButton.disabled = !hasSelection;
     toolsMenuButton.disabled = !hasSelection;
     sendToMenuButton.disabled = !hasSelection;
+    verifyIssuerMenuButton.disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509ClipboardPem').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509ClipboardHex').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509ClipboardPolicyText').disabled = !hasSelection;
+    query<HTMLButtonElement>(mount, '#x509VerifyIssuerFile').disabled = !hasSelection;
+    query<HTMLButtonElement>(mount, '#x509VerifyIssuerClipboard').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509Validate').disabled = documents.length === 0;
     query<HTMLButtonElement>(mount, '#x509Clear').disabled = documents.length === 0;
     crlSearch.hidden = selectedDocument?.kind !== 'crl';
@@ -335,7 +400,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     renderAll();
   }
 
-  function setStatus(message: string, isError = false): void {
+  function setStatus(message: string, isError = false, operationName?: string): void {
     status.textContent = message;
     status.classList.toggle('error', isError);
     const entry = document.createElement('div');
@@ -344,7 +409,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     timestamp.dateTime = new Date().toISOString();
     timestamp.textContent = new Date().toLocaleTimeString();
     const operation = document.createElement('span');
-    operation.textContent = isError ? 'error' : 'local';
+    operation.textContent = operationName ?? (isError ? 'error' : 'local');
     const detail = document.createElement('span');
     detail.textContent = message;
     entry.append(timestamp, operation, detail);
@@ -359,12 +424,22 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     loadMenuButton.setAttribute('aria-expanded', 'false');
     saveMenuButton.setAttribute('aria-expanded', 'false');
     toolsMenuButton.setAttribute('aria-expanded', 'false');
-    closeSendToMenu();
+    closeNestedToolMenus();
   }
 
   function closeSendToMenu(): void {
     sendToMenu.hidden = true;
     sendToMenuButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeVerifyIssuerMenu(): void {
+    verifyIssuerMenu.hidden = true;
+    verifyIssuerMenuButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeNestedToolMenus(): void {
+    closeSendToMenu();
+    closeVerifyIssuerMenu();
   }
 
   return {
@@ -531,9 +606,15 @@ function appTemplate(): string {
                   <button id="x509ClipboardHex" type="button" role="menuitem" disabled>Clipboard as HEX</button>
                   <button id="x509ClipboardPolicyText" type="button" role="menuitem" disabled>Clipboard as Policy Text</button>
                 </div>
+                <button id="x509VerifyIssuerMenuButton" class="x509-nested-menu-button" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" disabled>Verify with Issuer Cert from</button>
+                <div id="x509VerifyIssuerMenu" class="x509-nested-submenu" role="menu" aria-label="Verify with Issuer Cert from" hidden>
+                  <button id="x509VerifyIssuerFile" type="button" role="menuitem" disabled>File</button>
+                  <button id="x509VerifyIssuerClipboard" type="button" role="menuitem" disabled>Clipboard</button>
+                </div>
               </div>
             </div>
             <input id="x509FileInput" type="file" accept=".cer,.crt,.der,.pem,.crl,application/pkix-cert,application/pkix-crl" hidden />
+            <input id="x509IssuerFileInput" type="file" accept=".cer,.crt,.der,.pem,application/pkix-cert,application/x-x509-ca-cert" hidden />
           </nav>
           <section class="x509-browser-body">
             <section class="x509-structure">

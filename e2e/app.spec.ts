@@ -106,6 +106,60 @@ test('copies the selected document to the clipboard as PEM, HEX, and policy text
   await expect(page.locator('#x509OperationLog')).toContainText('Copied leaf.pem to clipboard as Policy Text');
 });
 
+test('verifies a certificate signature with an issuer certificate selected from a file dialog', async ({ page }) => {
+  await openApp(page);
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
+
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await openVerifyIssuerMenu(page);
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({
+    name: 'issuer-ca.pem',
+    mimeType: 'application/x-pem-file',
+    buffer: Buffer.from(CA_CERTIFICATE_PEM)
+  });
+
+  await expect(page.locator('#x509Validation')).toContainText('Certificate signature');
+  await expect(page.locator('#x509Validation')).toContainText('OK');
+  await expect(page.locator('#x509Validation')).toContainText('Signature verified with issuer-ca.pem');
+  await expect(page.locator('#x509OperationLog')).toContainText('Certificate signature check: Signature verified with issuer-ca.pem');
+  await expect(page.locator('#x509OperationLog .x509-log-entry').last()).toContainText('verify');
+  await expect(page.locator('#x509Tree')).toContainText('revoked.example.test');
+});
+
+test('does not verify when issuer certificate file selection is cancelled', async ({ page }) => {
+  await openApp(page);
+  await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
+
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await openVerifyIssuerMenu(page);
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await fileChooserPromise;
+
+  await expect(page.locator('#x509Validation')).not.toContainText('Certificate signature');
+  await expect(page.locator('#x509OperationLog')).not.toContainText('Certificate signature check');
+});
+
+test('verifies a CRL signature with PEM or HEX issuer certificates from the clipboard', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+    origin: 'http://127.0.0.1:4173'
+  });
+  await openApp(page);
+  await loadFixture(page, 'test.crl.pem', TEST_CRL_PEM);
+
+  for (const issuerText of [CA_CERTIFICATE_PEM, pemToHex(CA_CERTIFICATE_PEM)]) {
+    await writeClipboard(page, issuerText);
+    await openVerifyIssuerMenu(page);
+    await page.getByRole('menuitem', { name: 'Clipboard', exact: true }).click();
+    await expect(page.locator('#x509Validation')).toContainText('CRL signature');
+    await expect(page.locator('#x509Validation')).toContainText('OK');
+    await expect(page.locator('#x509Validation')).toContainText('Signature verified with clipboard-issuer.txt');
+  }
+  await expect(page.locator('#x509OperationLog')).toContainText('CRL signature check: Signature verified with clipboard-issuer.txt');
+  await expect(page.locator('#x509Tree')).toContainText('Revoked Certificates (1)');
+});
+
 test('renders ASN.1 for every semantic tree item', async ({ page }) => {
   await openApp(page);
   await loadFixture(page, 'leaf.pem', REVOKED_CERTIFICATE_PEM);
@@ -234,8 +288,21 @@ async function copyFromToolsMenu(page: Page, itemName: string): Promise<void> {
   await page.getByRole('menuitem', { name: itemName, exact: true }).click();
 }
 
+async function openVerifyIssuerMenu(page: Page): Promise<void> {
+  await page.locator('#x509ToolsMenuButton').click();
+  await page.locator('#x509VerifyIssuerMenuButton').click();
+}
+
 async function readClipboard(page: Page): Promise<string> {
   return page.evaluate(() => navigator.clipboard.readText());
+}
+
+async function writeClipboard(page: Page, text: string): Promise<void> {
+  await page.evaluate((value) => navigator.clipboard.writeText(value), text);
+}
+
+function pemToHex(pem: string): string {
+  return Buffer.from(pem.replace(/-----[^-]+-----/g, '').replace(/\s/g, ''), 'base64').toString('hex');
 }
 
 async function dragSplitter(page: Page, selector: string, deltaX: number, deltaY: number): Promise<void> {

@@ -118,7 +118,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 .x509-submenu[hidden] { display: none; }
 .x509-submenu button { width: 100%; text-align: left; }
-.x509-tools-menu { min-width: 220px; }
+.x509-tools-menu { min-width: 260px; }
 .x509-nested-menu-button::after { content: "▾"; float: right; color: var(--muted); }
 .x509-nested-menu-button[aria-expanded="true"]::after { content: "▴"; }
 
