@@ -30,6 +30,12 @@ export type X509ExtensionView = {
   bytes: Uint8Array;
 };
 
+export type X509DistinguishedNameView = {
+  value: string;
+  rdns: string;
+  encodings: string;
+};
+
 export type X509DocumentBase = {
   id: string;
   kind: X509ObjectKind;
@@ -40,15 +46,16 @@ export type X509DocumentBase = {
   loadedAt: Date;
   bytes: Uint8Array;
   pem: string;
-  issuer: string;
+  issuer: X509DistinguishedNameView;
   signatureAlgorithm: string;
   extensions: X509ExtensionView[];
   tree: X509TreeNode;
+  validdays: number;
 };
 
 export type X509CertificateDocument = X509DocumentBase & {
   kind: 'certificate';
-  subject: string;
+  subject: X509DistinguishedNameView;
   serialNumber: string;
   version: number;
   notBefore: Date;

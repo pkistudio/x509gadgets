@@ -1,6 +1,7 @@
 import {
   Certificate,
   CertificateRevocationList,
+  type AlgorithmIdentifier,
   type Extension,
   type RelativeDistinguishedNames,
   type RevokedCertificate
@@ -12,11 +13,12 @@ import {
   parseDerEditorInput,
   resolveOid
 } from './dereditor-adapter';
-import { registerDocumentInternal } from './internal';
+import { registerDocumentInternal, requireDocumentInternal } from './internal';
 import type {
   X509CertificateDocument,
   X509CrlDocument,
   X509Detail,
+  X509DistinguishedNameView,
   X509Document,
   X509ExtensionView,
   X509ObjectKind,
@@ -36,6 +38,7 @@ export type X509GadgetsCoreApi = {
   readonly derEditorVersion: string;
   parseX509Object: typeof parseX509Object;
   toPem: typeof toPem;
+  toPolicyText: typeof toPolicyText;
   toHex: typeof bytesToHex;
   toBase64: typeof bytesToBase64;
 };
@@ -45,6 +48,7 @@ export const X509GadgetsCore: X509GadgetsCoreApi = {
   derEditorVersion,
   parseX509Object,
   toPem,
+  toPolicyText,
   toHex: bytesToHex,
   toBase64: bytesToBase64
 };
@@ -78,6 +82,78 @@ export function toPem(documentOrBytes: X509Document | Uint8Array, kind?: X509Obj
   return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`;
 }
 
+export function toPolicyText(document: X509Document): string {
+  const semantic = requireDocumentInternal(document).semantic;
+  const policy = document.kind === 'certificate'
+    ? createCertificatePolicy(document, requireCertificate(semantic))
+    : createCrlPolicy(document, requireCrl(semantic));
+  return JSON.stringify(policy, null, 2);
+}
+
+function createCertificatePolicy(document: X509CertificateDocument, certificate: Certificate): object {
+  return {
+    signatureAlgorithm: createAlgorithmPolicy(certificate.signatureAlgorithm),
+    tbsSignatureAlgorithm: createAlgorithmPolicy(certificate.signature),
+    version: document.version,
+    serialnumber: 'serialnumber',
+    issuer: 'issuer',
+    validdays: document.validdays,
+    subject: {
+      rdns: document.subject.rdns,
+      encodings: document.subject.encodings
+    },
+    subjectPublicKeyInfo: createAlgorithmPolicy(certificate.subjectPublicKeyInfo.algorithm),
+    extensions: createExtensionPolicies(document.extensions)
+  };
+}
+
+function createCrlPolicy(document: X509CrlDocument, crl: CertificateRevocationList): object {
+  return {
+    signatureAlgorithm: createAlgorithmPolicy(crl.signatureAlgorithm),
+    tbsSignatureAlgorithm: createAlgorithmPolicy(crl.signature),
+    version: document.version,
+    issuer: 'issuer',
+    validdays: document.validdays,
+    extensions: createExtensionPolicies(document.extensions),
+    revokecertificates: document.revokedCertificates
+      .map((entry) => {
+        const extensions = entry.extensions.map((extension) => extension.oid).sort(compareText);
+        return extensions.length > 0
+          ? { serialnumber: entry.serialNumber, extensions }
+          : { serialnumber: entry.serialNumber };
+      })
+      .sort((left, right) => compareText(left.serialnumber, right.serialnumber))
+  };
+}
+
+function createAlgorithmPolicy(algorithm: AlgorithmIdentifier): { oid: string; parameters: string } {
+  const parameters = algorithm.algorithmParams as { toBER?: (sizeOnly?: boolean) => ArrayBuffer } | undefined;
+  return {
+    oid: algorithm.algorithmId,
+    parameters: parameters?.toBER ? bytesToHex(new Uint8Array(parameters.toBER(false))) : ''
+  };
+}
+
+function createExtensionPolicies(extensions: readonly X509ExtensionView[]): Array<{ oid: string; critical: boolean }> {
+  return extensions
+    .map(({ oid, critical }) => ({ oid, critical }))
+    .sort((left, right) => compareText(left.oid, right.oid));
+}
+
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function requireCertificate(semantic: Certificate | CertificateRevocationList): Certificate {
+  if (!(semantic instanceof Certificate)) throw new Error('Certificate implementation is unavailable.');
+  return semantic;
+}
+
+function requireCrl(semantic: Certificate | CertificateRevocationList): CertificateRevocationList {
+  if (!(semantic instanceof CertificateRevocationList)) throw new Error('CRL implementation is unavailable.');
+  return semantic;
+}
+
 function detectPemKind(text: string): X509ObjectKind | undefined {
   if (/-----BEGIN (?:X509 |X\.509 )?CRL-----/i.test(text)) return 'crl';
   if (/-----BEGIN (?:X509 )?CERTIFICATE-----/i.test(text)) return 'certificate';
@@ -109,17 +185,19 @@ function createCertificateDocument(
   bytes: Uint8Array,
   sourceName: string
 ): X509CertificateDocument {
-  const subject = formatRdn(certificate.subject);
-  const issuer = formatRdn(certificate.issuer);
+  const subject = createDistinguishedNameView(certificate.subject);
+  const issuer = createDistinguishedNameView(certificate.issuer);
   const serialNumber = integerHex(certificate.serialNumber);
+  const validdays = daysBetween(certificate.notBefore.value, certificate.notAfter.value);
   const extensions = createExtensionViews(certificate.extensions ?? []);
   const fields: X509Detail[] = [
     { label: 'Version', value: `v${certificate.version + 1}` },
     { label: 'Serial Number', value: serialNumber },
-    { label: 'Subject', value: subject },
-    { label: 'Issuer', value: issuer },
+    { label: 'Subject', value: subject.value },
+    { label: 'Issuer', value: issuer.value },
     { label: 'Not Before', value: formatDate(certificate.notBefore.value) },
     { label: 'Not After', value: formatDate(certificate.notAfter.value) },
+    { label: 'Valid Days', value: String(validdays) },
     { label: 'Public Key Algorithm', value: algorithmName(certificate.subjectPublicKeyInfo.algorithm.algorithmId) },
     { label: 'Signature Algorithm', value: algorithmName(certificate.signatureAlgorithm.algorithmId) }
   ];
@@ -128,7 +206,7 @@ function createCertificateDocument(
     kind: 'certificate',
     sourceName,
     format,
-    title: findCommonName(certificate.subject) || subject || sourceName,
+    title: findCommonName(certificate.subject) || subject.value || sourceName,
     size: bytes.byteLength,
     loadedAt: new Date(),
     bytes,
@@ -137,6 +215,7 @@ function createCertificateDocument(
     signatureAlgorithm: algorithmName(certificate.signatureAlgorithm.algorithmId),
     extensions,
     tree: emptyTree(),
+    validdays,
     subject,
     serialNumber,
     version: certificate.version + 1,
@@ -154,14 +233,16 @@ function createCrlDocument(
   bytes: Uint8Array,
   sourceName: string
 ): X509CrlDocument {
-  const issuer = formatRdn(crl.issuer);
+  const issuer = createDistinguishedNameView(crl.issuer);
+  const validdays = daysBetween(crl.thisUpdate.value, crl.nextUpdate?.value);
   const revokedCertificates = (crl.revokedCertificates ?? []).map(createRevokedEntry);
   const extensions = createExtensionViews(crl.crlExtensions?.extensions ?? []);
   const fields: X509Detail[] = [
     { label: 'Version', value: `v${crl.version + 1}` },
-    { label: 'Issuer', value: issuer },
+    { label: 'Issuer', value: issuer.value },
     { label: 'This Update', value: formatDate(crl.thisUpdate.value) },
     { label: 'Next Update', value: crl.nextUpdate ? formatDate(crl.nextUpdate.value) : 'Not present' },
+    { label: 'Valid Days', value: String(validdays) },
     { label: 'Revoked Certificates', value: String(revokedCertificates.length) },
     { label: 'Signature Algorithm', value: algorithmName(crl.signatureAlgorithm.algorithmId) }
   ];
@@ -170,7 +251,7 @@ function createCrlDocument(
     kind: 'crl',
     sourceName,
     format,
-    title: `${issuer || sourceName} CRL`,
+    title: `${issuer.value || sourceName} CRL`,
     size: bytes.byteLength,
     loadedAt: new Date(),
     bytes,
@@ -179,6 +260,7 @@ function createCrlDocument(
     signatureAlgorithm: algorithmName(crl.signatureAlgorithm.algorithmId),
     extensions,
     tree: emptyTree(),
+    validdays,
     version: crl.version + 1,
     thisUpdate: crl.thisUpdate.value,
     nextUpdate: crl.nextUpdate?.value,
@@ -386,6 +468,72 @@ function formatRdn(rdn: RelativeDistinguishedNames): string {
   }).join(', ');
 }
 
+type Asn1NodeView = {
+  idBlock?: { tagClass?: number; tagNumber?: number };
+  valueBlock?: { value?: unknown[] };
+};
+
+function createDistinguishedNameView(rdn: RelativeDistinguishedNames): X509DistinguishedNameView {
+  const schema = rdn.toSchema() as unknown as Asn1NodeView;
+  const groups = asn1Children(schema).map(asn1Children).filter((group) => group.length > 0);
+  const rdns: string[] = [];
+  const encodings: string[] = [];
+  let attributeIndex = 0;
+
+  for (const group of groups) {
+    const rdnNames: string[] = [];
+    const rdnEncodings: string[] = [];
+    for (const attributeNode of group) {
+      const attribute = rdn.typesAndValues[attributeIndex++];
+      if (!attribute) continue;
+      const valueNode = asn1Children(attributeNode)[1]
+        ?? attribute.value as unknown as Asn1NodeView;
+      rdnNames.push(shortOid(attribute.type));
+      rdnEncodings.push(asn1EncodingName(valueNode));
+    }
+    if (rdnNames.length > 0) {
+      rdns.push(rdnNames.join('+'));
+      encodings.push(rdnEncodings.join('+'));
+    }
+  }
+
+  for (const attribute of rdn.typesAndValues.slice(attributeIndex)) {
+    rdns.push(shortOid(attribute.type));
+    encodings.push(asn1EncodingName(attribute.value as unknown as Asn1NodeView));
+  }
+
+  return {
+    value: formatRdn(rdn),
+    rdns: rdns.join(','),
+    encodings: encodings.join(',')
+  };
+}
+
+function asn1Children(node: Asn1NodeView): Asn1NodeView[] {
+  return Array.isArray(node.valueBlock?.value)
+    ? node.valueBlock.value as Asn1NodeView[]
+    : [];
+}
+
+function asn1EncodingName(node: Asn1NodeView): string {
+  if (node.idBlock?.tagClass !== 1) return 'unknown';
+  const names: Readonly<Record<number, string>> = {
+    12: 'utf8string',
+    18: 'numericstring',
+    19: 'printablestring',
+    20: 'teletexstring',
+    21: 'videotexstring',
+    22: 'ia5string',
+    25: 'graphicstring',
+    26: 'visiblestring',
+    27: 'generalstring',
+    28: 'universalstring',
+    29: 'characterstring',
+    30: 'bmpstring'
+  };
+  return names[node.idBlock.tagNumber ?? -1] ?? `universal-${node.idBlock.tagNumber ?? 'unknown'}`;
+}
+
 function findCommonName(rdn: RelativeDistinguishedNames): string {
   const commonName = rdn.typesAndValues.find((attribute) => attribute.type === '2.5.4.3');
   const value = commonName?.value.valueBlock as unknown as { value?: unknown } | undefined;
@@ -429,6 +577,10 @@ function formatDate(date: Date): string {
   return Number.isNaN(date.getTime()) ? 'Invalid date' : date.toISOString();
 }
 
+function daysBetween(start: Date, end?: Date): number {
+  return end ? Math.floor((end.getTime() - start.getTime()) / 86_400_000) : 0;
+}
+
 function createId(prefix: string): string {
   return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
 }
@@ -441,6 +593,7 @@ export type {
   X509CertificateDocument,
   X509CrlDocument,
   X509Detail,
+  X509DistinguishedNameView,
   X509Document,
   X509ExtensionView,
   X509ObjectKind,
