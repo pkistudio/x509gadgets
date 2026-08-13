@@ -33,6 +33,37 @@ test('parses a certificate as a first-class document', () => {
   assert.ok(document.tree.bytes);
 });
 
+test('shows certificate fields in encoded order with English labels', () => {
+  const document = parseX509Object(REVOKED_CERTIFICATE_PEM, { sourceName: 'leaf.pem' });
+  assert.equal(document.kind, 'certificate');
+  assert.deepEqual(document.tree.children.map((node) => node.label), [
+    'Version',
+    'Serial Number',
+    'Signature Algorithm (TBS)',
+    'Issuer',
+    'Not Before',
+    'Not After',
+    'Subject',
+    'Subject Public Key Info',
+    `Extensions (${document.extensions.length})`,
+    'Signature Algorithm',
+    'Signature Data'
+  ]);
+  const extensionSection = document.tree.children[8];
+  assert.deepEqual(
+    extensionSection?.children.map((node) => node.label),
+    document.extensions.map((extension) => extension.name)
+  );
+  const parsedCertificate = parseDerEditorInput(document.bytes);
+  const encodedExtensions = parsedCertificate.nodes[0]?.children[0]?.children
+    .find((node) => node.tagClass === 2 && node.tagNumber === 3);
+  assert.ok(encodedExtensions);
+  assert.deepEqual(
+    extensionSection?.bytes,
+    document.bytes.slice(encodedExtensions.start, encodedExtensions.end)
+  );
+});
+
 test('parses a CRL and its revoked entries', () => {
   const document = parseX509Object(TEST_CRL_PEM, { sourceName: 'test.crl.pem' });
   assert.equal(document.kind, 'crl');
@@ -45,6 +76,58 @@ test('parses a CRL and its revoked entries', () => {
   assert.equal(document.revokedCertificates[0]?.serialNumber, '1000');
   assert.ok(document.extensions.some((extension) => extension.oid === '2.5.29.20'));
   assert.match(document.pem, /BEGIN X509 CRL/);
+});
+
+test('shows CRL fields in the requested order and exposes revoked-entry ASN.1 and details', () => {
+  const document = parseX509Object(TEST_CRL_PEM, { sourceName: 'test.crl.pem' });
+  assert.equal(document.kind, 'crl');
+  assert.deepEqual(document.tree.children.map((node) => node.label), [
+    'Version',
+    'Signature Algorithm (TBS)',
+    'Issuer',
+    'This Update',
+    'Next Update',
+    'Revoked Certificates',
+    `Extensions (${document.extensions.length})`,
+    'Signature Algorithm',
+    'Signature Data'
+  ]);
+  const revokedSection = document.tree.children[5];
+  assert.equal(revokedSection?.value, '1');
+  assert.deepEqual(revokedSection?.children, []);
+  assert.match(revokedSection?.details?.[0]?.value ?? '', /Serial Number: 1000/);
+  assert.match(revokedSection?.details?.[0]?.value ?? '', /Revocation Date: 2026-08-12/);
+  assert.match(revokedSection?.details?.[0]?.value ?? '', /Extension 1 OID: 2\.5\.29\.21/);
+  const encodedRevokedCertificates = parseDerEditorInput(document.bytes).nodes[0]?.children[0]?.children[5];
+  assert.ok(encodedRevokedCertificates);
+  assert.deepEqual(
+    revokedSection?.bytes,
+    document.bytes.slice(encodedRevokedCertificates.start, encodedRevokedCertificates.end)
+  );
+  const extensionSection = document.tree.children[6];
+  assert.deepEqual(
+    extensionSection?.children.map((node) => node.label),
+    document.extensions.map((extension) => extension.name)
+  );
+});
+
+test('omits absent nextUpdate and still shows an empty revoked-certificates section', () => {
+  const withoutNextUpdate = parseX509Object(CRL_WITHOUT_NEXT_UPDATE_PEM);
+  assert.equal(withoutNextUpdate.kind, 'crl');
+  assert.ok(!withoutNextUpdate.tree.children.some((node) => node.label === 'Next Update'));
+
+  const original = parseX509Object(TEST_CRL_PEM);
+  const crl = requireDocumentInternal(original).semantic;
+  assert.ok(crl instanceof CertificateRevocationList);
+  crl.revokedCertificates = [];
+  const empty = parseX509Object(new Uint8Array(crl.toSchema(true).toBER(false)), { kind: 'crl' });
+  assert.equal(empty.kind, 'crl');
+  const revokedSection = empty.tree.children.find((node) => node.label === 'Revoked Certificates');
+  assert.ok(revokedSection);
+  assert.equal(revokedSection.value, '0');
+  assert.deepEqual(revokedSection.children, []);
+  assert.deepEqual(revokedSection.details, []);
+  assert.doesNotThrow(() => parseDerEditorInput(revokedSection.bytes as Uint8Array));
 });
 
 test('round-trips DER bytes through the shared input layer', () => {
