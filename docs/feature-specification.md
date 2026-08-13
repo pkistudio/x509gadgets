@@ -52,6 +52,9 @@ validation height, and local validation/operation-log height. Each pane keeps a
 minimum usable size. The separators are removed from the narrow-screen stacked
 layout and standalone DerEditor transfer view.
 
+The embedded ASN.1 viewer scrolls within its lower inspector pane when a
+certificate or CRL tree is taller or wider than the resized pane.
+
 The left document menu includes **Tools > Send to** actions that copy the
 current document to the local clipboard as PEM, lowercase HEX, or deterministic
 Policy Text JSON. These actions are disabled when no document is selected and

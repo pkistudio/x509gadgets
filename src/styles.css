@@ -239,7 +239,16 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .x509-shell.resizing.resizing-columns { cursor: col-resize; }
 .x509-viewer-divider { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .x509-shell-splitter { margin: 0 6px; }
-.x509-viewer { min-width: 0; min-height: 0; overflow: hidden; color: #111; background: #fff; }
+.x509-viewer {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
+  color: #111;
+  background: #fff;
+}
 .x509-empty { margin: 14px; color: var(--muted); font-size: 12px; }
 
 .x509-validation-panel, .x509-log-panel {
