@@ -10,7 +10,7 @@ test('allows only the published DerEditor package from the PkiStudio scope', asy
   };
   const pkistudioDependencies = Object.entries(packageJson.dependencies)
     .filter(([name]) => name.startsWith('@pkistudio/'));
-  assert.deepEqual(pkistudioDependencies, [['@pkistudio/dereditor', '0.1.3']]);
+  assert.deepEqual(pkistudioDependencies, [['@pkistudio/dereditor', '0.1.4']]);
 });
 
 test('uses no forbidden PkiStudio imports or repository coupling', async () => {
@@ -30,10 +30,11 @@ test('UI implementation does not consume Certificate Gadgets source or assets', 
   assert.doesNotMatch(implementation, /@pkistudio\/certgadgets|github\.com\/pkistudio\/certgadgets|pkistudio\.github\.io\/certgadgets/);
 });
 
-test('uses only the published PkiStudio icon export and no internal DerEditor icon path', async () => {
+test('uses only published PkiStudio and DerEditor icon exports with no internal path', async () => {
   const applicationSource = await readFile(new URL('src/app.ts', root), 'utf8');
   assert.match(applicationSource, /@pkistudio\/dereditor\/pkistudio\.ico/);
-  assert.doesNotMatch(applicationSource, /@pkistudio\/dereditor\/app\/static|dereditor\.ico/);
+  assert.match(applicationSource, /@pkistudio\/dereditor\/dereditor\.ico/);
+  assert.doesNotMatch(applicationSource, /@pkistudio\/dereditor\/app\/static/);
 });
 
 test('application source has no remote transport and production CSP denies connections', async () => {

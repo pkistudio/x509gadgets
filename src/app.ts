@@ -1,4 +1,5 @@
 import { parseX509Object, type X509Document, type X509TreeNode } from './core';
+import derEditorIconUrl from '@pkistudio/dereditor/dereditor.ico';
 import pkistudioIconUrl from '@pkistudio/dereditor/pkistudio.ico';
 import { mountDerEditor } from './dereditor-adapter';
 import {
@@ -27,7 +28,7 @@ export type X509GadgetsAppInstance = {
 export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509GadgetsAppInstance {
   const mount = resolveMount(options.mount ?? '#app');
   const hasDerEditorTransfer = hasDerEditorTransferPayload();
-  if (!hasDerEditorTransfer) setDocumentIcon(pkistudioIconUrl);
+  setDocumentIcon(hasDerEditorTransfer ? derEditorIconUrl : pkistudioIconUrl);
   mount.innerHTML = appTemplate();
 
   const fileInput = query<HTMLInputElement>(mount, '#x509FileInput');

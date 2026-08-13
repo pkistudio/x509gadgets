@@ -12,6 +12,8 @@ tree. Selecting any item opens its details and a read-only ASN.1 representation.
 In the ASN.1 tree, select a node icon and choose **Send to > New Window** to
 open that subtree in a standalone editable DerEditor tab. Editing and saving in
 that tab do not modify the certificate or CRL held by the X.509 Gadgets tab.
+The main tab uses the PkiStudio icon, while transferred editor tabs use the
+DerEditor icon.
 
 ## Certificates
 

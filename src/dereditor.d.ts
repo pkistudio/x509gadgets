@@ -95,6 +95,11 @@ declare module '@pkistudio/dereditor/pkistudio.ico' {
   export default iconUrl;
 }
 
+declare module '@pkistudio/dereditor/dereditor.ico' {
+  const iconUrl: string;
+  export default iconUrl;
+}
+
 type DerEditorOidResolver =
   | ((oid: string) => string)
   | { resolve: (oid: string) => string }
