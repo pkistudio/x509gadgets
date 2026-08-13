@@ -16,15 +16,74 @@ view. `options.format` can force DER, BER, PEM, Base64, headerless PEM, or HEX.
 already knows the object type.
 
 Every document includes source metadata, original normalized bytes, PEM,
-issuer, signature algorithm, extensions, and a semantic tree. Certificate
-documents add subject, serial, validity, and public-key information. CRL
-documents add update dates and revoked-certificate entries.
+issuer, signature algorithm, extensions, a semantic tree, and `validdays`.
+Certificate documents add subject, serial, validity, and public-key
+information. CRL documents add update dates and revoked-certificate entries.
+
+Issuer and certificate subject names are `X509DistinguishedNameView` objects:
+
+```ts
+type X509DistinguishedNameView = {
+  value: string;
+  rdns: string;
+  encodings: string;
+};
+```
+
+`value` is the display form of the name. `rdns` exposes the attribute-type
+policy while preserving RDN grouping: attributes in separate RDNs are joined
+with `,`, and attributes in one multi-valued RDN are joined with `+`. For
+example, `C,O,OU+OU,CN`.
+
+`encodings` has the same grouping and exposes the lowercase ASN.1 value type,
+for example
+`printablestring,utf8string,ia5string+ia5string,utf8string`.
+
+For certificates, `validdays` is `(notAfter - notBefore) / 86,400,000`. For
+CRLs, it is `(nextUpdate - thisUpdate) / 86,400,000`, or `0` when `nextUpdate`
+is absent. The result is rounded down with `Math.floor`, so it always represents
+the number of complete days in the interval.
 
 ### Conversion helpers
 
 - `toPem(documentOrBytes, kind?)`
+- `toPolicyText(document)`
 - `X509GadgetsCore.toHex(bytes)`
 - `X509GadgetsCore.toBase64(bytes)`
+
+### `toPolicyText(document)`
+
+`toPolicyText` returns pretty-printed, deterministic JSON for comparing the
+policy characteristics of two documents. It does not include certificate
+serial values, distinguished-name values, public-key bits, extension values,
+validity timestamps, revocation timestamps, or signature bits.
+
+Certificate policy properties are emitted in this order:
+
+1. `signatureAlgorithm`: outer signature algorithm OID and DER-encoded
+   parameter HEX
+2. `tbsSignatureAlgorithm`: TBSCertificate signature algorithm OID and
+   parameter HEX
+3. `version`
+4. `serialnumber`: the literal `serialnumber`
+5. `issuer`: the literal `issuer`
+6. `validdays`
+7. `subject`: `rdns` and `encodings`
+8. `subjectPublicKeyInfo`: algorithm OID and parameter HEX only
+9. `extensions`: OID and `critical` only, sorted by OID text
+
+CRL policy properties use the corresponding outer and TBSCertList signature
+algorithms, version, literal issuer, `validdays`, and sorted CRL extensions.
+They end with `revokecertificates`, an array sorted by serial-number HEX. Each
+array element is an object containing `serialnumber`. When a CRL entry has
+extensions, its object also contains an `extensions` array of OID strings
+sorted by OID text. The `extensions` property is omitted when the entry has no
+extensions.
+
+Algorithm `parameters` includes the complete DER encoding in lowercase HEX;
+for example, ASN.1 NULL is `0500`. An absent parameter is the empty string.
+The two signature algorithm keys are intentionally distinct because duplicate
+JSON object keys cannot be compared reliably.
 
 ## Validation
 

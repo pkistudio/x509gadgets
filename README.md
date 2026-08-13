@@ -31,16 +31,21 @@ repository.
 ## Core API
 
 ```ts
-import { parseX509Object } from '@pkistudio/x509gadgets';
+import { parseX509Object, toPolicyText } from '@pkistudio/x509gadgets';
 
 const object = parseX509Object(await file.arrayBuffer(), {
   sourceName: file.name
 });
 
+// Stable JSON containing policy characteristics rather than document values.
+console.log(toPolicyText(object));
+
 if (object.kind === 'certificate') {
-  console.log(object.subject, object.serialNumber);
+  console.log(object.subject.value, object.serialNumber);
+  console.log(object.subject.rdns, object.subject.encodings, object.validdays);
 } else {
-  console.log(object.issuer, object.revokedCertificates.length);
+  console.log(object.issuer.value, object.revokedCertificates.length);
+  console.log(object.issuer.rdns, object.issuer.encodings, object.validdays);
 }
 ```
 

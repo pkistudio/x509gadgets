@@ -45,7 +45,7 @@ export async function validateLocalDocuments(
   }
 
   for (const certificate of certificates) {
-    const matchingCrls = crls.filter((crl) => crl.issuer === certificate.issuer);
+    const matchingCrls = crls.filter((crl) => crl.issuer.value === certificate.issuer.value);
     if (matchingCrls.length === 0) {
       results.push(result(certificate.id, 'CRL lookup', 'info', 'No locally loaded CRL matches this certificate issuer.'));
       continue;
