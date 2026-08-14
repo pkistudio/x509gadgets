@@ -241,7 +241,7 @@ test('rejects non-X.509 ASN.1 and malformed input', () => {
 });
 
 test('exposes independent package and imported DerEditor versions', () => {
-  assert.equal(X509GadgetsCore.version, '0.2.0');
+  assert.equal(X509GadgetsCore.version, '0.2.1');
   assert.match(X509GadgetsCore.derEditorVersion, /^0\.1\./);
   assert.equal(X509GadgetsCore.toAbstractText, toAbstractText);
   assert.equal('toPolicyText' in X509GadgetsCore, false);
