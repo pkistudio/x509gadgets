@@ -51,6 +51,29 @@ For the initial `0.1.0` release, the repository already contains synchronized
 `0.1.0` metadata, so no version change is required unless another version is
 chosen.
 
+### Dispatching from an agent Codespace
+
+The agent must use the dedicated user-level Codespaces secret
+`X509GADGETS_GH_TOKEN` described in
+[GitHub prerequisites](github-prerequisites.md). Set the exact version and
+confirmation explicitly:
+
+```sh
+GH_TOKEN="$X509GADGETS_GH_TOKEN" \
+  gh workflow run release.yml \
+  --repo pkistudio/x509gadgets \
+  --ref main \
+  -f version=0.2.2 \
+  -f increment=patch \
+  -f confirmation=RELEASE
+```
+
+Use the version already merged into `main`; the example version is illustrative.
+The agent must wait for the workflow to succeed and verify that the annotated
+tag resolves to the same commit as the successful Pages deployment before
+starting npm publication. Do not fall back to `GITHUB_TOKEN` or another
+project's Codespaces secret when dispatch is denied.
+
 ## Publishing the Release to npm
 
 After the GitHub Release succeeds, follow [npm publishing](npm-publishing.md).
