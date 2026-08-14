@@ -39,21 +39,41 @@ human approval unless the project wants that release gate. If numeric tags are
 protected, allow the GitHub Actions app used by the Release workflow to create
 them.
 
-## Optional workflow-dispatch token for Codespaces
+## Agent workflow-dispatch token for Codespaces
 
-The automatically supplied Codespaces token may be unable to dispatch Actions.
-If releases will be dispatched with `gh`, create a short-lived fine-grained
-personal access token restricted to `pkistudio/x509gadgets` with **Actions: Read
-and write** and **Contents: Read-only**. Store it as a user-level Codespaces
-secret such as `X509GADGETS_GH_TOKEN`, grant it only this repository, and restart
-the Codespace. Never store it in the repository or print it.
+Agents dispatch the Release and npm publishing workflows with the user-level
+Codespaces secret named exactly `X509GADGETS_GH_TOKEN`. The automatically
+supplied Codespaces `GITHUB_TOKEN` may have only **Actions: Read** and is not a
+substitute for this secret.
 
-Verify only its presence and access:
+Create a dedicated, short-lived fine-grained personal access token with:
+
+- resource owner `pkistudio`;
+- repository access limited to `pkistudio/x509gadgets`;
+- repository permission **Actions: Read and write**; and
+- repository permission **Contents: Read-only**.
+
+Under the user's GitHub **Settings → Codespaces → Codespaces secrets**, store
+the token as `X509GADGETS_GH_TOKEN` and grant it only the
+`pkistudio/x509gadgets` repository. Stop and restart an existing Codespace after
+adding or changing the secret. Do not reuse `DEREDITOR_GH_TOKEN`, because each
+repository must have a separately scoped credential. Never store the token
+value in the repository, documentation, shell history, issue, pull request, or
+workflow log.
+
+`gh` does not recognize the project-specific name automatically. Pass it to
+each dispatch or monitoring command as `GH_TOKEN` without exporting it
+globally. Verify only its presence and access:
 
 ```sh
 test -n "${X509GADGETS_GH_TOKEN:-}" && echo "dispatch token available"
 GH_TOKEN="$X509GADGETS_GH_TOKEN" gh workflow list --repo pkistudio/x509gadgets
 ```
+
+The token starts workflows but is not passed into their jobs. Release creation
+uses the job's scoped `GITHUB_TOKEN`, and npm publication uses OIDC Trusted
+Publishing. Revoke and replace the fine-grained token at its expiration or
+immediately after suspected exposure.
 
 ## Readiness checklist
 
@@ -63,6 +83,8 @@ GH_TOKEN="$X509GADGETS_GH_TOKEN" gh workflow list --repo pkistudio/x509gadgets
 - `npm` exists, allows `main`, and has no manual gate.
 - The first-publish `NPM_TOKEN` is present only until Trusted Publishing works.
 - npm Trusted Publisher fields exactly match this repository and workflow.
+- `X509GADGETS_GH_TOKEN` is restricted to this repository and can list its
+  workflows from a restarted Codespace.
 - No long-lived npm publishing token remains after migration.
 
 Reference documentation:

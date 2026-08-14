@@ -140,6 +140,29 @@ GitHub repository through Trusted Publishing.
 Neither workflow is automatically triggered by a merge. Creating a GitHub
 Release and publishing to npm remain explicit operations.
 
+### Dispatching from an agent Codespace
+
+After the stable GitHub Release succeeds, the agent uses the same dedicated
+Codespaces secret `X509GADGETS_GH_TOKEN` to dispatch npm Trusted Publishing:
+
+```sh
+GH_TOKEN="$X509GADGETS_GH_TOKEN" \
+  gh workflow run npm-publish.yml \
+  --repo pkistudio/x509gadgets \
+  --ref main \
+  -f version=0.2.2 \
+  -f authentication=trusted \
+  -f confirmation=NPM_RELEASE
+```
+
+Use the exact existing GitHub Release version; the example version is
+illustrative. `X509GADGETS_GH_TOKEN` only authorizes the workflow dispatch. It
+does not authenticate to npm and must not be copied into the `npm` environment.
+The workflow obtains its npm credential through OIDC Trusted Publishing. The
+agent must wait for the run to succeed, verify the exact version from the npm
+registry, and confirm that npm `latest`, the Release tag, Pages, and `main`
+refer to the intended release.
+
 Official npm references:
 
 - [Creating and publishing scoped public packages](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/)
