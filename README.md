@@ -3,7 +3,7 @@
 X.509 Gadgets is a local-only browser application and reusable TypeScript API
 for inspecting X.509 certificates and certificate revocation lists (CRLs).
 
-Current version: 0.1.0
+Current version: 0.2.0
 
 All certificate and CRL processing stays in the browser. Distribution-point,
 AIA, and OCSP URLs are displayed as inert document data; the application does
@@ -33,14 +33,14 @@ repository.
 ## Core API
 
 ```ts
-import { parseX509Object, toPolicyText } from '@pkistudio/x509gadgets';
+import { parseX509Object, toAbstractText } from '@pkistudio/x509gadgets';
 
 const object = parseX509Object(await file.arrayBuffer(), {
   sourceName: file.name
 });
 
-// Stable JSON containing policy characteristics rather than document values.
-console.log(toPolicyText(object));
+// Stable JSON containing abstract characteristics rather than document values.
+console.log(toAbstractText(object));
 
 if (object.kind === 'certificate') {
   console.log(object.subject.value, object.serialNumber);

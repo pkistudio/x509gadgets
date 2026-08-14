@@ -124,7 +124,7 @@ test('shows certificate structure fields in the requested order', async ({ page 
   await expect(page.locator('#x509DerViewer')).toContainText('Extensions (5) · read-only');
 });
 
-test('copies the selected document to the clipboard as PEM, HEX, and policy text', async ({ page, context }) => {
+test('copies the selected document to the clipboard as PEM, HEX, and abstract text', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
     origin: 'http://127.0.0.1:4173'
   });
@@ -145,12 +145,12 @@ test('copies the selected document to the clipboard as PEM, HEX, and policy text
   expect(await readClipboard(page)).toBe(expectedHex);
   await expect(page.locator('#x509OperationLog')).toContainText('Copied leaf.pem to clipboard as HEX');
 
-  await copyFromToolsMenu(page, 'Clipboard as Policy Text');
-  const policy = JSON.parse(await readClipboard(page)) as Record<string, unknown>;
-  expect(policy.serialnumber).toBe('serialnumber');
-  expect(policy.issuer).toBe('issuer');
-  expect(policy.validdays).toBe(365);
-  await expect(page.locator('#x509OperationLog')).toContainText('Copied leaf.pem to clipboard as Policy Text');
+  await copyFromToolsMenu(page, 'Clipboard as Abstract Text');
+  const abstraction = JSON.parse(await readClipboard(page)) as Record<string, unknown>;
+  expect(abstraction.serialnumber).toBe('serialnumber');
+  expect(abstraction.issuer).toBe('issuer');
+  expect(abstraction.validdays).toBe(365);
+  await expect(page.locator('#x509OperationLog')).toContainText('Copied leaf.pem to clipboard as Abstract Text');
 });
 
 test('verifies a certificate signature with an issuer certificate selected from a file dialog', async ({ page }) => {

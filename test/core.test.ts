@@ -5,7 +5,7 @@ import { Certificate, CertificateRevocationList, RevokedCertificate } from 'pkij
 import {
   parseX509Object,
   toPem,
-  toPolicyText,
+  toAbstractText,
   X509GadgetsCore
 } from '../src/core.ts';
 import { parseDerEditorInput } from '../src/dereditor-adapter.ts';
@@ -14,7 +14,7 @@ import type { X509TreeNode } from '../src/model.ts';
 import {
   CA_CERTIFICATE_PEM,
   CRL_WITHOUT_NEXT_UPDATE_PEM,
-  POLICY_SUBJECT_CERTIFICATE_PEM,
+  ABSTRACT_SUBJECT_CERTIFICATE_PEM,
   REVOKED_CERTIFICATE_PEM,
   TEST_CRL_PEM
 } from './fixtures.ts';
@@ -139,8 +139,8 @@ test('round-trips DER bytes through the shared input layer', () => {
   assert.equal(toPem(fromDer.bytes, 'certificate'), fromDer.pem);
 });
 
-test('exposes RDN grouping and ASN.1 string encodings as policy values', () => {
-  const document = parseX509Object(POLICY_SUBJECT_CERTIFICATE_PEM);
+test('exposes RDN grouping and ASN.1 string encodings as abstraction values', () => {
+  const document = parseX509Object(ABSTRACT_SUBJECT_CERTIFICATE_PEM);
   assert.equal(document.kind, 'certificate');
   assert.equal(document.subject.rdns, 'C,O,OU+OU,CN');
   assert.equal(document.subject.encodings, 'printablestring,utf8string,ia5string+ia5string,utf8string');
@@ -162,11 +162,11 @@ test('rounds valid days down to a whole number', () => {
   assert.equal(document.validdays, 365);
 });
 
-test('exports a deterministic certificate policy without certificate values', () => {
-  const document = parseX509Object(POLICY_SUBJECT_CERTIFICATE_PEM);
-  const text = toPolicyText(document);
-  const policy = JSON.parse(text) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(policy), [
+test('exports a deterministic certificate abstraction without certificate values', () => {
+  const document = parseX509Object(ABSTRACT_SUBJECT_CERTIFICATE_PEM);
+  const text = toAbstractText(document);
+  const abstraction = JSON.parse(text) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(abstraction), [
     'signatureAlgorithm',
     'tbsSignatureAlgorithm',
     'version',
@@ -177,24 +177,24 @@ test('exports a deterministic certificate policy without certificate values', ()
     'subjectPublicKeyInfo',
     'extensions'
   ]);
-  assert.deepEqual(policy.signatureAlgorithm, {
+  assert.deepEqual(abstraction.signatureAlgorithm, {
     oid: '1.2.840.113549.1.1.11',
     parameters: '0500'
   });
-  assert.deepEqual(policy.tbsSignatureAlgorithm, policy.signatureAlgorithm);
-  assert.equal(policy.version, 3);
-  assert.equal(policy.serialnumber, 'serialnumber');
-  assert.equal(policy.issuer, 'issuer');
-  assert.equal(policy.validdays, 365);
-  assert.deepEqual(policy.subject, {
+  assert.deepEqual(abstraction.tbsSignatureAlgorithm, abstraction.signatureAlgorithm);
+  assert.equal(abstraction.version, 3);
+  assert.equal(abstraction.serialnumber, 'serialnumber');
+  assert.equal(abstraction.issuer, 'issuer');
+  assert.equal(abstraction.validdays, 365);
+  assert.deepEqual(abstraction.subject, {
     rdns: 'C,O,OU+OU,CN',
     encodings: 'printablestring,utf8string,ia5string+ia5string,utf8string'
   });
-  assert.deepEqual(policy.subjectPublicKeyInfo, {
+  assert.deepEqual(abstraction.subjectPublicKeyInfo, {
     oid: '1.2.840.113549.1.1.1',
     parameters: '0500'
   });
-  assert.deepEqual(policy.extensions, [
+  assert.deepEqual(abstraction.extensions, [
     { oid: '2.5.29.14', critical: false },
     { oid: '2.5.29.15', critical: true },
     { oid: '2.5.29.19', critical: true },
@@ -204,7 +204,7 @@ test('exports a deterministic certificate policy without certificate values', ()
   assert.doesNotMatch(text, /policy\.example|Policy Org|Unit A|example\.invalid/);
 });
 
-test('exports a deterministic CRL policy with sorted revoked-certificate objects', () => {
+test('exports a deterministic CRL abstraction with sorted revoked-certificate objects', () => {
   const original = parseX509Object(TEST_CRL_PEM);
   const crl = requireDocumentInternal(original).semantic;
   assert.ok(crl instanceof CertificateRevocationList);
@@ -215,8 +215,8 @@ test('exports a deterministic CRL policy with sorted revoked-certificate objects
   addedEntry.crlEntryExtensions = undefined;
   crl.revokedCertificates = [...(crl.revokedCertificates ?? []), addedEntry];
   const document = parseX509Object(new Uint8Array(crl.toSchema(true).toBER(false)), { kind: 'crl' });
-  const policy = JSON.parse(toPolicyText(document)) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(policy), [
+  const abstraction = JSON.parse(toAbstractText(document)) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(abstraction), [
     'signatureAlgorithm',
     'tbsSignatureAlgorithm',
     'version',
@@ -225,11 +225,11 @@ test('exports a deterministic CRL policy with sorted revoked-certificate objects
     'extensions',
     'revokecertificates'
   ]);
-  assert.deepEqual(policy.extensions, [
+  assert.deepEqual(abstraction.extensions, [
     { oid: '2.5.29.20', critical: false },
     { oid: '2.5.29.35', critical: false }
   ]);
-  assert.deepEqual(policy.revokecertificates, [
+  assert.deepEqual(abstraction.revokecertificates, [
     { serialnumber: '0F' },
     { serialnumber: '1000', extensions: ['2.5.29.21'] }
   ]);
@@ -241,9 +241,10 @@ test('rejects non-X.509 ASN.1 and malformed input', () => {
 });
 
 test('exposes independent package and imported DerEditor versions', () => {
-  assert.equal(X509GadgetsCore.version, '0.1.0');
+  assert.equal(X509GadgetsCore.version, '0.2.0');
   assert.match(X509GadgetsCore.derEditorVersion, /^0\.1\./);
-  assert.equal(X509GadgetsCore.toPolicyText, toPolicyText);
+  assert.equal(X509GadgetsCore.toAbstractText, toAbstractText);
+  assert.equal('toPolicyText' in X509GadgetsCore, false);
 });
 
 test('provides valid ASN.1 bytes for every certificate and CRL tree item', () => {

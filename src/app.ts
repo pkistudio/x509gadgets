@@ -1,6 +1,6 @@
 import {
   parseX509Object,
-  toPolicyText,
+  toAbstractText,
   X509GadgetsCore,
   type X509Document,
   type X509TreeNode
@@ -135,7 +135,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
   });
   query<HTMLButtonElement>(mount, '#x509ClipboardPem').addEventListener('click', () => void copySelected('pem'));
   query<HTMLButtonElement>(mount, '#x509ClipboardHex').addEventListener('click', () => void copySelected('hex'));
-  query<HTMLButtonElement>(mount, '#x509ClipboardPolicyText').addEventListener('click', () => void copySelected('policy'));
+  query<HTMLButtonElement>(mount, '#x509ClipboardAbstractText').addEventListener('click', () => void copySelected('abstract'));
   query<HTMLButtonElement>(mount, '#x509VerifyIssuerFile').addEventListener('click', () => {
     closeMenus();
     issuerFileInput.value = '';
@@ -348,7 +348,7 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     if (!hasCrlSelection) closeFindSerialMenu();
     query<HTMLButtonElement>(mount, '#x509ClipboardPem').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509ClipboardHex').disabled = !hasSelection;
-    query<HTMLButtonElement>(mount, '#x509ClipboardPolicyText').disabled = !hasSelection;
+    query<HTMLButtonElement>(mount, '#x509ClipboardAbstractText').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509VerifyIssuerFile').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509VerifyIssuerClipboard').disabled = !hasSelection;
     query<HTMLButtonElement>(mount, '#x509FindSerialFile').disabled = !hasCrlSelection;
@@ -441,15 +441,15 @@ export function initX509Gadgets(options: InitX509GadgetsOptions = {}): X509Gadge
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
-  async function copySelected(format: 'pem' | 'hex' | 'policy'): Promise<void> {
+  async function copySelected(format: 'pem' | 'hex' | 'abstract'): Promise<void> {
     closeMenus();
     if (!selectedDocument) return;
-    const label = format === 'policy' ? 'Policy Text' : format.toUpperCase();
+    const label = format === 'abstract' ? 'Abstract Text' : format.toUpperCase();
     const text = format === 'pem'
       ? selectedDocument.pem
       : format === 'hex'
         ? X509GadgetsCore.toHex(selectedDocument.bytes)
-        : toPolicyText(selectedDocument);
+        : toAbstractText(selectedDocument);
     try {
       await navigator.clipboard.writeText(text);
       setStatus(`Copied ${selectedDocument.sourceName} to clipboard as ${label}.`);
@@ -680,7 +680,7 @@ function appTemplate(): string {
                 <div id="x509SendToMenu" class="x509-nested-submenu" role="menu" aria-label="Send to" hidden>
                   <button id="x509ClipboardPem" type="button" role="menuitem" disabled>Clipboard as PEM</button>
                   <button id="x509ClipboardHex" type="button" role="menuitem" disabled>Clipboard as HEX</button>
-                  <button id="x509ClipboardPolicyText" type="button" role="menuitem" disabled>Clipboard as Policy Text</button>
+                  <button id="x509ClipboardAbstractText" type="button" role="menuitem" disabled>Clipboard as Abstract Text</button>
                 </div>
                 <button id="x509VerifyIssuerMenuButton" class="x509-nested-menu-button" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" disabled>Verify with Issuer Cert from</button>
                 <div id="x509VerifyIssuerMenu" class="x509-nested-submenu" role="menu" aria-label="Verify with Issuer Cert from" hidden>
