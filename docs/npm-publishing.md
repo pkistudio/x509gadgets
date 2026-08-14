@@ -71,9 +71,10 @@ command, an issue, or a pull request.
 
 ### 4. Create the first GitHub Release
 
-Follow [the release process](release-process.md) to create GitHub Release
-`0.1.0`. The current package, lockfile, source fallback, and README are already
-at `0.1.0`. The exact `main` commit must first have a successful Pages deploy.
+The initial publication used GitHub Release `0.1.0`. For a new package using
+this bootstrap procedure, first synchronize its version metadata as described
+in [the release process](release-process.md). The exact `main` commit must have
+a successful Pages deploy before the Release is created.
 
 ### 5. Run the first npm publication
 

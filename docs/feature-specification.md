@@ -4,7 +4,7 @@
 
 X.509 Gadgets loads X.509 certificates and CRLs supplied by the user. Both
 object types support input decoding, semantic inspection, ASN.1 inspection,
-policy-text export, regular export, and local validation.
+abstract-text export, regular export, and local validation.
 
 Supported representations are DER/BER bytes, PEM, headerless Base64, and HEX.
 
@@ -13,15 +13,16 @@ Supported representations are DER/BER bytes, PEM, headerless Base64, and HEX.
 The application shows version, serial number, issuer, subject, validity,
 validity length in days, signature algorithm, public-key algorithm, extensions,
 and signature value. The Core model also exposes subject and issuer RDN type
-order, multi-valued RDN grouping, and ASN.1 string encodings as policy values.
+order, multi-valued RDN grouping, and ASN.1 string encodings as abstraction
+values.
 
 ## CRL behavior
 
 The application shows version, issuer, thisUpdate, nextUpdate, update-window
 length in days, signature algorithm, CRL extensions, and revoked-certificate
 entries. The Core model exposes the issuer RDN type order, grouping, and ASN.1
-string encodings as policy values. Each revoked entry shows its serial number,
-revocation date, and entry extensions.
+string encodings as abstraction values. Each revoked entry shows its serial
+number, revocation date, and entry extensions.
 
 The UI renders at most 250 revoked entries at a time and provides serial/date
 filtering before rendering. The complete parsed entry collection remains
@@ -74,7 +75,7 @@ certificate or CRL tree is taller or wider than the resized pane.
 
 The left document menu includes **Tools > Send to** actions that copy the
 current document to the local clipboard as PEM, lowercase HEX, or deterministic
-Policy Text JSON. These actions are disabled when no document is selected and
+Abstract Text JSON. These actions are disabled when no document is selected and
 report clipboard success or failure in the local operation log.
 
 The **Tools > Verify with Issuer Cert from** submenu accepts a local issuer
@@ -104,15 +105,16 @@ The normal X.509 Gadgets tab uses the published
 transfer tabs use the separately published
 `@pkistudio/dereditor/dereditor.ico` package asset.
 
-## Policy text
+## Abstract text
 
 The Core API can produce deterministic JSON that describes certificate and CRL
-policy characteristics without identity values, key material, signature bits,
+abstract characteristics without identity values, key material, signature bits,
 timestamps, or extension values. Algorithm parameters remain represented as
-DER HEX because their encoding is part of the algorithm policy. Extension OIDs
-and revoked-certificate objects are sorted so semantically equivalent input
-ordering does not change the output text. A revoked-certificate object contains
-its serial number and, when present, a sorted array of CRL-entry extension OIDs.
+DER HEX because their encoding is part of the algorithm abstraction. Extension
+OIDs and revoked-certificate objects are sorted so semantically equivalent
+input ordering does not change the output text. A revoked-certificate object
+contains its serial number and, when present, a sorted array of CRL-entry
+extension OIDs.
 
 ## Local validation
 

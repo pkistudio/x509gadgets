@@ -30,10 +30,10 @@ type X509DistinguishedNameView = {
 };
 ```
 
-`value` is the display form of the name. `rdns` exposes the attribute-type
-policy while preserving RDN grouping: attributes in separate RDNs are joined
-with `,`, and attributes in one multi-valued RDN are joined with `+`. For
-example, `C,O,OU+OU,CN`.
+`value` is the display form of the name. `rdns` exposes the abstract
+attribute-type structure while preserving RDN grouping: attributes in separate
+RDNs are joined with `,`, and attributes in one multi-valued RDN are joined
+with `+`. For example, `C,O,OU+OU,CN`.
 
 `encodings` has the same grouping and exposes the lowercase ASN.1 value type,
 for example
@@ -47,18 +47,18 @@ the number of complete days in the interval.
 ### Conversion helpers
 
 - `toPem(documentOrBytes, kind?)`
-- `toPolicyText(document)`
+- `toAbstractText(document)`
 - `X509GadgetsCore.toHex(bytes)`
 - `X509GadgetsCore.toBase64(bytes)`
 
-### `toPolicyText(document)`
+### `toAbstractText(document)`
 
-`toPolicyText` returns pretty-printed, deterministic JSON for comparing the
-policy characteristics of two documents. It does not include certificate
+`toAbstractText` returns pretty-printed, deterministic JSON for comparing the
+abstract characteristics of two documents. It does not include certificate
 serial values, distinguished-name values, public-key bits, extension values,
 validity timestamps, revocation timestamps, or signature bits.
 
-Certificate policy properties are emitted in this order:
+Certificate abstraction properties are emitted in this order:
 
 1. `signatureAlgorithm`: outer signature algorithm OID and DER-encoded
    parameter HEX
@@ -72,11 +72,11 @@ Certificate policy properties are emitted in this order:
 8. `subjectPublicKeyInfo`: algorithm OID and parameter HEX only
 9. `extensions`: OID and `critical` only, sorted by OID text
 
-CRL policy properties use the corresponding outer and TBSCertList signature
-algorithms, version, literal issuer, `validdays`, and sorted CRL extensions.
-They end with `revokecertificates`, an array sorted by serial-number HEX. Each
-array element is an object containing `serialnumber`. When a CRL entry has
-extensions, its object also contains an `extensions` array of OID strings
+CRL abstraction properties use the corresponding outer and TBSCertList
+signature algorithms, version, literal issuer, `validdays`, and sorted CRL
+extensions. They end with `revokecertificates`, an array sorted by serial-number
+HEX. Each array element is an object containing `serialnumber`. When a CRL entry
+has extensions, its object also contains an `extensions` array of OID strings
 sorted by OID text. The `extensions` property is omitted when the entry has no
 extensions.
 

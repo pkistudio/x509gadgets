@@ -62,7 +62,7 @@ records local loads, validation, export, and error messages without retaining
 document contents outside the page session.
 
 Use **Tools > Send to** to copy the selected document to the local clipboard as
-PEM, lowercase HEX, or deterministic Policy Text JSON. Clipboard operations do
+PEM, lowercase HEX, or deterministic Abstract Text JSON. Clipboard operations do
 not upload the document. The browser may require clipboard permission, and a
 denied write is reported in the status and operation log.
 

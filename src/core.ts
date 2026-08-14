@@ -38,7 +38,7 @@ export type X509GadgetsCoreApi = {
   readonly derEditorVersion: string;
   parseX509Object: typeof parseX509Object;
   toPem: typeof toPem;
-  toPolicyText: typeof toPolicyText;
+  toAbstractText: typeof toAbstractText;
   toHex: typeof bytesToHex;
   toBase64: typeof bytesToBase64;
 };
@@ -48,7 +48,7 @@ export const X509GadgetsCore: X509GadgetsCoreApi = {
   derEditorVersion,
   parseX509Object,
   toPem,
-  toPolicyText,
+  toAbstractText,
   toHex: bytesToHex,
   toBase64: bytesToBase64
 };
@@ -82,18 +82,18 @@ export function toPem(documentOrBytes: X509Document | Uint8Array, kind?: X509Obj
   return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`;
 }
 
-export function toPolicyText(document: X509Document): string {
+export function toAbstractText(document: X509Document): string {
   const semantic = requireDocumentInternal(document).semantic;
-  const policy = document.kind === 'certificate'
-    ? createCertificatePolicy(document, requireCertificate(semantic))
-    : createCrlPolicy(document, requireCrl(semantic));
-  return JSON.stringify(policy, null, 2);
+  const abstraction = document.kind === 'certificate'
+    ? createCertificateAbstraction(document, requireCertificate(semantic))
+    : createCrlAbstraction(document, requireCrl(semantic));
+  return JSON.stringify(abstraction, null, 2);
 }
 
-function createCertificatePolicy(document: X509CertificateDocument, certificate: Certificate): object {
+function createCertificateAbstraction(document: X509CertificateDocument, certificate: Certificate): object {
   return {
-    signatureAlgorithm: createAlgorithmPolicy(certificate.signatureAlgorithm),
-    tbsSignatureAlgorithm: createAlgorithmPolicy(certificate.signature),
+    signatureAlgorithm: createAlgorithmAbstraction(certificate.signatureAlgorithm),
+    tbsSignatureAlgorithm: createAlgorithmAbstraction(certificate.signature),
     version: document.version,
     serialnumber: 'serialnumber',
     issuer: 'issuer',
@@ -102,19 +102,19 @@ function createCertificatePolicy(document: X509CertificateDocument, certificate:
       rdns: document.subject.rdns,
       encodings: document.subject.encodings
     },
-    subjectPublicKeyInfo: createAlgorithmPolicy(certificate.subjectPublicKeyInfo.algorithm),
-    extensions: createExtensionPolicies(document.extensions)
+    subjectPublicKeyInfo: createAlgorithmAbstraction(certificate.subjectPublicKeyInfo.algorithm),
+    extensions: createExtensionAbstractions(document.extensions)
   };
 }
 
-function createCrlPolicy(document: X509CrlDocument, crl: CertificateRevocationList): object {
+function createCrlAbstraction(document: X509CrlDocument, crl: CertificateRevocationList): object {
   return {
-    signatureAlgorithm: createAlgorithmPolicy(crl.signatureAlgorithm),
-    tbsSignatureAlgorithm: createAlgorithmPolicy(crl.signature),
+    signatureAlgorithm: createAlgorithmAbstraction(crl.signatureAlgorithm),
+    tbsSignatureAlgorithm: createAlgorithmAbstraction(crl.signature),
     version: document.version,
     issuer: 'issuer',
     validdays: document.validdays,
-    extensions: createExtensionPolicies(document.extensions),
+    extensions: createExtensionAbstractions(document.extensions),
     revokecertificates: document.revokedCertificates
       .map((entry) => {
         const extensions = entry.extensions.map((extension) => extension.oid).sort(compareText);
@@ -126,7 +126,7 @@ function createCrlPolicy(document: X509CrlDocument, crl: CertificateRevocationLi
   };
 }
 
-function createAlgorithmPolicy(algorithm: AlgorithmIdentifier): { oid: string; parameters: string } {
+function createAlgorithmAbstraction(algorithm: AlgorithmIdentifier): { oid: string; parameters: string } {
   const parameters = algorithm.algorithmParams as { toBER?: (sizeOnly?: boolean) => ArrayBuffer } | undefined;
   return {
     oid: algorithm.algorithmId,
@@ -134,7 +134,7 @@ function createAlgorithmPolicy(algorithm: AlgorithmIdentifier): { oid: string; p
   };
 }
 
-function createExtensionPolicies(extensions: readonly X509ExtensionView[]): Array<{ oid: string; critical: boolean }> {
+function createExtensionAbstractions(extensions: readonly X509ExtensionView[]): Array<{ oid: string; critical: boolean }> {
   return extensions
     .map(({ oid, critical }) => ({ oid, critical }))
     .sort((left, right) => compareText(left.oid, right.oid));

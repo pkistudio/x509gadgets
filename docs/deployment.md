@@ -4,7 +4,7 @@
 
 `.github/workflows/pages.yml` deploys after every push to `main` and can also
 be started manually. The build job installs from the lockfile, audits
-dependencies, runs unit and policy tests, performs strict TypeScript checking,
+dependencies, runs unit and abstraction tests, performs strict TypeScript checking,
 builds the production application, runs the Chromium acceptance suite, checks
 the npm package contents, and verifies the local-only Content Security Policy.
 

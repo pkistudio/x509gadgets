@@ -38,7 +38,7 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
-      - name: Run unit and policy tests
+      - name: Run unit and abstraction tests
         run: npm test
 
       - name: Check TypeScript
