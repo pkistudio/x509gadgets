@@ -1,24 +1,12 @@
 # GitHub Release Process
 
-## Release boundary
-
-GitHub Releases are manual. A push, pull request, merge, or Pages deployment
-does not create a tag or Release. `.github/workflows/release.yml` requires the
-operator to type `RELEASE` and releases only the current default-branch commit.
-
-The workflow requires a successful GitHub Pages deployment for the exact commit
-being released. It then validates version metadata and package contents, creates
-an annotated numeric tag such as `0.1.0`, and creates a published stable GitHub
-Release with the same version-only title and an empty description. It does not
-publish to npm; npm publication is a separate workflow.
-
 ## Version preparation
 
-All version metadata must be merged before dispatch. Prepare a release version
-on a normal branch and include these changes in the release pull request:
+Prepare an authorized version increase on a feature branch. Replace `X.Y.Z`
+with the next stable version and include every changed marker in the PR.
 
 ```sh
-npm run release:prepare -- 0.1.1
+npm run release:prepare -- X.Y.Z
 npm test
 npm run check
 npm run build
@@ -29,29 +17,51 @@ git diff --check
 
 The preparation script synchronizes `package.json`, `package-lock.json`, the
 fallback API version in `src/version.ts`, and the README version marker. The
-Release workflow runs the same transformation and rejects the release if it
+Pages workflow runs the same transformation and rejects the release if it
 would change the merged checkout.
 
-For the first release, an omitted version resolves to `0.1.0`. For later
-releases, an omitted version increments the latest stable GitHub Release using
-the selected `patch`, `minor`, or `major` increment. An explicit version must be
-strictly newer and must use `X.Y.Z` without a `v` prefix.
+## Automatic publication
 
-## Creating a GitHub Release
+**Pages and GitHub Release** (`pages.yml`) handles the complete sequence.
 
-1. Merge the version-preparation pull request.
-2. Wait for **Deploy GitHub Pages** to succeed for the resulting `main` commit.
-3. Open **Actions → Release → Run workflow**.
-4. Select `main`.
-5. Enter the exact `version`, or leave it empty and choose an increment.
-6. Enter `RELEASE` in `confirmation`.
-7. Run the workflow and confirm the numeric tag and GitHub Release exist.
+| Event | Result |
+| --- | --- |
+| Pull request to `main` | Validate the site and inspect the `pki-downloads-*` artifact. No publication. |
+| Push to `main` with the same version | Deploy and verify Pages only. |
+| Push to `main` with a higher stable version | Verify Pages, publish the GitHub Release and check the public downloads. |
+| Manual run of `pages.yml` on `main` | Redeploy and verify Pages only. |
 
-For the initial `0.1.0` release, the repository already contains synchronized
-`0.1.0` metadata, so no version change is required unless another version is
-chosen.
+The build checks version markers against `package.json`. The workflow compares
+that version with the version at the commit before the push. It rejects a
+decrease. Keep the version unchanged for maintenance that needs no release.
 
-### Dispatching from an agent Codespace
+The [shared workflow](https://github.com/pkistudio/managedrules/blob/main/docs/pages-release.md)
+checks the current `main` tip before deployment and publication. It compares
+the root URL and every public file with the tested build for the exact merged
+commit in the `github-pages` environment. A mismatch blocks publication.
+
+The Git tag and release title are the bare `X.Y.Z` version. The release includes
+generated notes, a link to Pages, `X509-Gadgets-offline.zip` and `SHA256SUMS.txt`.
+The ZIP preserves the site layout and includes a checksum manifest and
+`README-offline.txt`. Extract it and follow the local server instructions.
+The workflow checks the draft assets before publishing and downloads them again
+to verify their bytes. npm publication remains a separate operation.
+
+## Recovery
+
+After correcting a failure, rerun failed jobs while the same commit is current.
+If a later push superseded a version increase, check the new tip before retrying.
+Use **Actions → Release → Run workflow** (`release.yml`) on `main` with the
+exact committed `version` and confirmation `RELEASE`. With no explicit version,
+`increment` selects `patch`, `minor` or `major` from the latest stable release.
+The result must equal the committed version. Recovery uses the same build,
+Pages verification and publication jobs.
+
+A matching draft can resume missing uploads. A matching published release is
+verified without edits. Conflicting tags, drafts, commits or assets stop the
+run. Never move a published tag. Correct a published build with a new version.
+
+### Retrying from an agent Codespace
 
 The agent must use the dedicated user-level Codespaces secret
 `X509GADGETS_GH_TOKEN` described in
@@ -63,13 +73,13 @@ GH_TOKEN="$X509GADGETS_GH_TOKEN" \
   gh workflow run release.yml \
   --repo pkistudio/x509gadgets \
   --ref main \
-  -f version=0.2.2 \
+  -f version=X.Y.Z \
   -f increment=patch \
   -f confirmation=RELEASE
 ```
 
-Use the version already merged into `main`; the example version is illustrative.
-The agent must wait for the workflow to succeed and verify that the annotated
+Use the version already merged into `main`.
+The agent must wait for the workflow to succeed and verify that the numeric
 tag resolves to the same commit as the successful Pages deployment before
 starting npm publication. Do not fall back to `GITHUB_TOKEN` or another
 project's Codespaces secret when dispatch is denied.

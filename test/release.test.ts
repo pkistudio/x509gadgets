@@ -18,17 +18,18 @@ test('resolves stable release versions without a v prefix', async () => {
   await assert.rejects(resolveVersion('--version', 'v1.2.3'), /without a v prefix/);
 });
 
-test('release workflow requires deployed main and pre-merged version metadata', async () => {
+test('requires confirmation and the committed version before retrying through Pages', async () => {
   const workflow = await readFile(new URL('.github/workflows/release.yml', root), 'utf8');
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /contents: write/);
-  assert.match(workflow, /deployments: read/);
-  assert.match(workflow, /environment=github-pages/);
-  assert.match(workflow, /prepare-release\.mjs resolve/);
-  assert.match(workflow, /prepare-release\.mjs apply/);
-  assert.match(workflow, /Require pre-merged version metadata/);
-  assert.match(workflow, /gh release create/);
-  assert.match(workflow, /--verify-tag/);
+  assert.match(workflow, /^  workflow_dispatch:$/m);
+  assert.doesNotMatch(workflow, /^  (push|pull_request|release|schedule):/m);
+  assert.match(workflow, /github\.event\.repository\.default_branch/);
+  assert.match(workflow, /"\$CONFIRMATION" != "RELEASE"/);
+  assert.match(workflow, /prepare-release\.mjs resolve --latest "\$latest" --increment "\$INCREMENT"/);
+  assert.match(workflow, /"\$version" != "\$current"/);
+  assert.match(workflow, /needs: resolve/);
+  assert.match(workflow, /uses: \.\/\.github\/workflows\/pages\.yml/);
+  assert.match(workflow, /release_version: \$\{\{ needs\.resolve\.outputs\.version \}\}/);
+  assert.doesNotMatch(workflow, /gh release create|git (tag|commit|push)|npm publish|secrets\./);
 });
 
 test('npm workflow publishes only stable GitHub Releases with bootstrap or OIDC', async () => {

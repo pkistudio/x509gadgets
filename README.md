@@ -27,8 +27,9 @@ npm install @pkistudio/x509gadgets
 
 The only runtime dependency on another PkiStudio package is the published
 `@pkistudio/dereditor` npm package. X.509 Gadgets does not consume source,
-workflows, assets, Git branches, or unpublished APIs from any PkiStudio
-repository.
+assets, Git branches or unpublished APIs from another product repository.
+The [distribution workflow](docs/deployment.md) uses pinned PKI Studio tooling
+to verify Pages and publish a GitHub Release on version increases.
 
 ## Core API
 
