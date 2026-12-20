@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Integer } from 'asn1js';
 import { Certificate, CertificateRevocationList, RevokedCertificate } from 'pkijs';
@@ -241,7 +242,8 @@ test('rejects non-X.509 ASN.1 and malformed input', () => {
 });
 
 test('exposes independent package and imported DerEditor versions', () => {
-  assert.equal(X509GadgetsCore.version, '0.2.1');
+  const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  assert.equal(X509GadgetsCore.version, packageJson.version);
   assert.match(X509GadgetsCore.derEditorVersion, /^0\.1\./);
   assert.equal(X509GadgetsCore.toAbstractText, toAbstractText);
   assert.equal('toPolicyText' in X509GadgetsCore, false);

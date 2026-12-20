@@ -3,7 +3,7 @@
 X.509 Gadgets is a local-only browser application and reusable TypeScript API
 for inspecting X.509 certificates and certificate revocation lists (CRLs).
 
-Current version: 0.2.1
+Current version: 0.2.2
 
 All certificate and CRL processing stays in the browser. Distribution-point,
 AIA, and OCSP URLs are displayed as inert document data; the application does
