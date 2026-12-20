@@ -63,21 +63,44 @@ test('CI runs browser coverage without checking out another PkiStudio repository
   assert.doesNotMatch(workflow, /pkistudio\/(?:certgadgets|pkistudiojs|dereditor)/i);
 });
 
-test('Pages deploys the validated dist artifact from main with least privileges', async () => {
+test('stages the checked site and delegates publication to one pinned workflow', async () => {
   const workflow = await readFile(new URL('.github/workflows/pages.yml', root), 'utf8');
-  assert.match(workflow, /branches:\s*\n\s*- main/);
-  assert.match(workflow, /contents: read/);
-  assert.match(workflow, /pages: write/);
-  assert.match(workflow, /id-token: write/);
-  assert.match(workflow, /actions\/configure-pages@v6/);
-  assert.match(workflow, /actions\/upload-pages-artifact@v5/);
-  assert.match(workflow, /path: dist/);
-  assert.match(workflow, /actions\/deploy-pages@v5/);
-  assert.match(workflow, /actions\/upload-artifact@v7/);
-  assert.match(workflow, /actions\/download-artifact@v8/);
-  assert.match(workflow, /Verify published application files/);
-  assert.match(workflow, /cmp --silent/);
-  assert.match(workflow, /connect-src 'none'/);
+  const [build, publish] = workflow.split('\n  publish:\n');
+  assert.ok(build && publish, 'The build and publish jobs must be separate');
+  assert.match(build, /push:\n\s+branches:\n\s+- main/);
+  assert.match(build, /pull_request:\n\s+branches:\n\s+- main/);
+  assert.match(build, /^  workflow_dispatch:$/m);
+  assert.match(build, /^  workflow_call:$/m);
+  assert.match(build, /github\.event\.repository\.default_branch/);
+  assert.match(build, /contents: read/);
+  assert.doesNotMatch(build, /: write/);
+  assert.match(build, /fetch-depth: 0/);
+  assert.match(build, /persist-credentials: false/);
+  assert.match(build, /github\.event\.before \|\| github\.event\.pull_request\.base\.sha/);
+  const stage = build.match(/uses: pkistudio\/managedrules\/actions\/stage-pages@([a-f0-9]{40})$/m);
+  assert.ok(stage && stage[1]);
+  assert.ok(build.includes('site: dist\n'));
+  for (const command of [
+    'node scripts/prepare-release.mjs apply "$version"', 'npm ci', 'npm test', 'npm run check',
+    'npm audit --audit-level=high', 'npm run build', 'npm run test:e2e', 'npm run pack:dry-run',
+    "connect-src 'none'", 'git diff --check', 'git diff --exit-code'
+  ]) {
+    assert.ok(build.slice(0, build.indexOf(stage[0])).includes(command), command);
+  }
+  assert.match(publish, /needs: build/);
+  assert.match(publish, /contents: write/);
+  assert.match(publish, /pages: write/);
+  assert.match(publish, /id-token: write/);
+  assert.ok(publish.includes('uses: pkistudio/managedrules/.github/workflows/pages-release.yml@' + stage[1] + '\n'));
+  assert.match(publish, /product: X509-Gadgets$/m);
+  assert.match(publish, /tag-prefix: ''$/m);
+  assert.match(publish, /standalone: false/);
+  assert.match(publish, /version: \$\{\{ needs\.build\.outputs\.version \}\}/);
+  assert.match(publish, /previous-version: \$\{\{ needs\.build\.outputs\.previous \}\}/);
+  assert.match(publish, /requested-version: \$\{\{ inputs\.release_version \|\| '' \}\}/);
+  assert.match(publish, /index-sha256: \$\{\{ needs\.build\.outputs\.sha \}\}/);
+  assert.match(publish, /artifact-id: \$\{\{ needs\.build\.outputs\.id \}\}/);
+  assert.doesNotMatch(workflow, /gh release create|git (tag|push)|npm publish|secrets\.|pull_request_target/);
   assert.doesNotMatch(workflow, /pkistudio\/(?:certgadgets|pkistudiojs|dereditor)/i);
 });
 

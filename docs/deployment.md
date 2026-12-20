@@ -2,8 +2,8 @@
 
 ## Deployment model
 
-`.github/workflows/pages.yml` deploys after every push to `main` and can also
-be started manually. The build job installs from the lockfile, audits
+`.github/workflows/pages.yml` checks pull requests without publishing. Pushes
+to `main` and manual Pages runs on `main` deploy the validated site. The build job installs from the lockfile, audits
 dependencies, runs unit and abstraction tests, performs strict TypeScript checking,
 builds the production application, runs the Chromium acceptance suite, checks
 the npm package contents, and verifies the local-only Content Security Policy.
@@ -17,8 +17,9 @@ The expected site is:
 https://pkistudio.github.io/x509gadgets/
 ```
 
-The Release workflow refuses to release a `main` commit until that exact commit
-has a successful `github-pages` deployment.
+A version increase on `main` also publishes a GitHub Release after successful
+verification of that exact commit. The same version deploys Pages only.
+See [release instructions](release-process.md).
 
 ## Repository setup
 
@@ -28,7 +29,7 @@ An administrator must open **Settings → Pages → Build and deployment** and s
 Under **Settings → Environments**, confirm an environment named exactly
 `github-pages` exists. Configure it to allow only `main`, with no required
 reviewers, wait timer, custom protection rules, secrets, or variables. The
-workflow uses only `contents: read`, `pages: write`, and `id-token: write`.
+deployment job uses `contents: read`, `pages: write`, and `id-token: write`.
 
 The repository is currently configured for Actions-based Pages and HTTPS, but
 these administrator settings must be preserved if the repository is moved or

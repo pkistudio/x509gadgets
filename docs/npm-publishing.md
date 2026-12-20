@@ -132,13 +132,12 @@ GitHub repository through Trusted Publishing.
 
 1. Prepare and merge the next version metadata.
 2. Wait for Pages deployment of that exact `main` commit.
-3. Run **Release** with `confirmation: RELEASE`.
+3. Verify the automatic GitHub Release and its downloads for that commit.
 4. Run **Publish to npm** for that version with `authentication: trusted` and
    `confirmation: NPM_RELEASE`.
 5. Verify the exact version from npm.
 
-Neither workflow is automatically triggered by a merge. Creating a GitHub
-Release and publishing to npm remain explicit operations.
+The separate npm workflow still requires explicit confirmation.
 
 ### Dispatching from an agent Codespace
 

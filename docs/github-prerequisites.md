@@ -2,15 +2,14 @@
 
 ## Actions and repository permissions
 
-Repository administrators must allow GitHub Actions and the GitHub-owned
-actions used by the workflows. Under **Settings → Actions → General**, enable
-Actions and set workflow permissions to **Read and write permissions**. Each
-workflow still narrows `GITHUB_TOKEN` through its own `permissions` block.
-
-The Release workflow needs `contents: write` to create a tag and GitHub Release,
-and `deployments: read` to verify Pages. The Pages workflow needs `pages: write`
-and `id-token: write`. The npm workflow needs `id-token: write` for npm Trusted
-Publishing.
+Allow the GitHub-owned actions used by the workflows and the commit-pinned
+`pkistudio/managedrules/actions/stage-pages` action and
+`pkistudio/managedrules/.github/workflows/pages-release.yml` workflow.
+Update both pins together after review. A PR can only build and package.
+The deployment job needs `contents: read`, `pages: write` and `id-token: write`.
+Only the release job uses `contents: write` to publish the tag and release.
+The automatic path uses the job's scoped token and needs no personal access
+token. The separate npm workflow uses OIDC for Trusted Publishing.
 
 ## Environments
 
@@ -36,12 +35,12 @@ HTTPS enforced. See [deployment](deployment.md).
 Create an active ruleset targeting `main` that requires a pull request, requires
 the `validate` job from the CI workflow, blocks force pushes, and does not require an additional
 human approval unless the project wants that release gate. If numeric tags are
-protected, allow the GitHub Actions app used by the Release workflow to create
+protected, allow the GitHub Actions app used by the release job to create
 them.
 
 ## Agent workflow-dispatch token for Codespaces
 
-Agents dispatch the Release and npm publishing workflows with the user-level
+Agents dispatch manual release recovery and npm publication with the user-level
 Codespaces secret named exactly `X509GADGETS_GH_TOKEN`. The automatically
 supplied Codespaces `GITHUB_TOKEN` may have only **Actions: Read** and is not a
 substitute for this secret.
