@@ -67,8 +67,12 @@ test('stages the checked site and delegates publication to one pinned workflow',
   const workflow = await readFile(new URL('.github/workflows/pages.yml', root), 'utf8');
   const [build, publish] = workflow.split('\n  publish:\n');
   assert.ok(build && publish, 'The build and publish jobs must be separate');
-  assert.match(build, /push:\n\s+branches:\n\s+- main/);
-  assert.match(build, /pull_request:\n\s+branches:\n\s+- main/);
+  assert.doesNotMatch(build, /^  (push|pull_request):/m);
+  assert.match(build, /value: \$\{\{ jobs\.publish\.outputs\.release-url \}\}/);
+  assert.match(build, /npm-id: \$\{\{ steps\.npm\.outputs\.artifact-id \}\}/);
+  assert.match(build, /integrity: \$\{\{ steps\.npm\.outputs\.integrity \}\}/);
+  assert.match(build, /commit: \$\{\{ steps\.npm\.outputs\.commit \}\}/);
+  assert.match(build, /if: github\.event_name == 'push' \|\| github\.event_name == 'pull_request'/);
   assert.match(build, /^  workflow_dispatch:$/m);
   assert.match(build, /^  workflow_call:$/m);
   assert.match(build, /github\.event\.repository\.default_branch/);

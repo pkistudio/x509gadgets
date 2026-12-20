@@ -2,14 +2,13 @@
 
 ## Actions and repository permissions
 
-Allow the GitHub-owned actions used by the workflows and the commit-pinned
-`pkistudio/managedrules/actions/stage-pages` action and
-`pkistudio/managedrules/.github/workflows/pages-release.yml` workflow.
-Update both pins together after review. A PR can only build and package.
-The deployment job needs `contents: read`, `pages: write` and `id-token: write`.
-Only the release job uses `contents: write` to publish the tag and release.
-The automatic path uses the job's scoped token and needs no personal access
-token. The separate npm workflow uses OIDC for Trusted Publishing.
+Allow the GitHub-owned actions and the commit-pinned `pkistudio/managedrules`
+workflow `.github/workflows/pages-release.yml` and actions `stage-pages`,
+`stage-npm` and `publish-npm`. Review and update all pins together.
+Pull requests can only validate and package. The Pages job uses `pages: write`
+and OIDC. Only the GitHub Release job uses `contents: write`. The npm job has
+`contents: read` and `id-token: write`, runs in the `npm` environment, and
+uses Trusted Publishing. The automatic path needs no personal access token.
 
 ## Environments
 
@@ -18,11 +17,11 @@ Configure two case-sensitive GitHub environments:
 - `github-pages`: allow only branch `main`; no required reviewers, wait timer,
   custom protection rules, secrets, or variables.
 - `npm`: allow only branch `main`; no required reviewers, wait timer, or custom
-  protection rules. It temporarily contains `NPM_TOKEN` only for the first npm
-  publication.
+  protection rules. Leave the environment free of secrets and tag rules.
 
-The npm workflow is dispatched from `main` and subsequently checks out a
-Release tag, so the environment branch rule must allow `main`.
+Configure the [npm Trusted Publisher](npm-publishing.md) to match
+`npm-publish.yml` and environment `npm`. Both automatic publication and
+confirmed recovery run from `main`.
 
 ## Pages
 
@@ -40,7 +39,7 @@ them.
 
 ## Agent workflow-dispatch token for Codespaces
 
-Agents dispatch manual release recovery and npm publication with the user-level
+Agents dispatch manual GitHub Release and npm recovery with the user-level
 Codespaces secret named exactly `X509GADGETS_GH_TOKEN`. The automatically
 supplied Codespaces `GITHUB_TOKEN` may have only **Actions: Read** and is not a
 substitute for this secret.
@@ -77,14 +76,13 @@ immediately after suspected exposure.
 ## Readiness checklist
 
 - Actions and required GitHub-owned actions are enabled.
-- `github-pages` exists, allows `main`, and Pages uses GitHub Actions.
+- `github-pages` exists, allows only the branch `main`, and Pages uses GitHub Actions.
 - The current `main` commit has a successful Pages deployment.
-- `npm` exists, allows `main`, and has no manual gate.
-- The first-publish `NPM_TOKEN` is present only until Trusted Publishing works.
+- `npm` exists, allows only the branch `main`, and has no manual gate.
 - npm Trusted Publisher fields exactly match this repository and workflow.
 - `X509GADGETS_GH_TOKEN` is restricted to this repository and can list its
   workflows from a restarted Codespace.
-- No long-lived npm publishing token remains after migration.
+- No long-lived npm publishing token remains.
 
 Reference documentation:
 

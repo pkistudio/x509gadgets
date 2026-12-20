@@ -32,18 +32,50 @@ test('requires confirmation and the committed version before retrying through Pa
   assert.doesNotMatch(workflow, /gh release create|git (tag|commit|push)|npm publish|secrets\./);
 });
 
-test('npm workflow publishes only stable GitHub Releases with bootstrap or OIDC', async () => {
+test('publishes the staged npm artifact only after verified delivery or confirmed recovery', async () => {
   const workflow = await readFile(new URL('.github/workflows/npm-publish.yml', root), 'utf8');
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /id-token: write/);
-  assert.match(workflow, /name: npm/);
-  assert.match(workflow, /npm@11\.19\.0/);
-  assert.match(workflow, /Only a published stable GitHub Release/);
-  assert.match(workflow, /@pkistudio\/x509gadgets/);
-  assert.match(workflow, /inputs\.authentication == 'trusted'/);
-  assert.match(workflow, /inputs\.authentication == 'token-bootstrap'/);
-  assert.match(workflow, /secrets\.NPM_TOKEN/);
-  assert.match(workflow, /npm publish --access public/g);
+  const pages = await readFile(new URL('.github/workflows/pages.yml', root), 'utf8');
+  const [setup, publish] = workflow.split('\n  publish:\n');
+  assert.ok(setup && publish);
+  assert.match(setup, /^  push:\n    branches: \[main\]$/m);
+  assert.match(setup, /^  pull_request:\n    branches: \[main\]$/m);
+  assert.doesNotMatch(workflow, /^  (release|pull_request_target|workflow_run|schedule):/m);
+  assert.match(setup, /uses: \.\/\.github\/workflows\/pages\.yml\n    with:\n      release_version: ''/);
+  assert.match(setup, /cancel-in-progress: false/);
+  assert.match(setup, /^  workflow_dispatch:$/m);
+  const recovery = setup.split('\n  recover:\n')[1];
+  assert.ok(recovery);
+  assert.doesNotMatch(recovery, /: write|environment:/);
+  assert.match(recovery, /"\$CONFIRMATION" != "NPM_RELEASE"/);
+  assert.match(recovery, /"\$AUTHENTICATION" != "trusted"/);
+  assert.match(recovery, /gh release view/);
+  assert.match(recovery, /\.isDraft == false and \.isPrerelease == false/);
+  assert.match(recovery, /ref: refs\/tags\/\$\{\{ steps\.release\.outputs\.version \}\}/);
+  assert.match(recovery, /persist-credentials: false/);
+  assert.match(recovery, /npm ci[\s\S]+npm test[\s\S]+npm run check/);
+  assert.match(publish, /needs: \[delivery, recover\]/);
+  assert.match(publish, /!cancelled\(\)/);
+  assert.match(publish, /github\.repository == 'pkistudio\/x509gadgets'/);
+  assert.match(publish, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(publish, /github\.event_name == 'push' && needs\.delivery\.result == 'success'/);
+  assert.match(publish, /needs\.delivery\.outputs\.release-url != ''/);
+  assert.match(publish, /needs\.delivery\.outputs\.commit == github\.sha/);
+  assert.match(publish, /needs\.delivery\.outputs\.previous != needs\.delivery\.outputs\.version/);
+  assert.match(publish, /github\.event_name == 'workflow_dispatch' && needs\.recover\.result == 'success'/);
+  assert.match(publish, /inputs\.confirmation == 'NPM_RELEASE'/);
+  assert.match(publish, /contents: read\n      id-token: write/);
+  assert.match(publish, /environment:\n      name: npm/);
+  assert.match(publish, /https:\/\/www\.npmjs\.com\/package\/@pkistudio\/x509gadgets/);
+  assert.doesNotMatch(publish, /checkout|contents: write|run:|npm ci/);
+  assert.doesNotMatch(workflow, /secrets\.|token-bootstrap|NPM_TOKEN|NODE_AUTH_TOKEN|npm publish|git (commit|tag|push)/);
+  const stage = pages.match(/uses: pkistudio\/managedrules\/actions\/stage-pages@([a-f0-9]{40})$/m);
+  assert.ok(stage && stage[1]);
+  assert.ok(pages.includes('actions/stage-npm@' + stage[1] + '\n'));
+  assert.ok(recovery.includes('actions/stage-npm@' + stage[1] + '\n'));
+  assert.ok(publish.includes('actions/publish-npm@' + stage[1] + '\n'));
+  for (const output of ['version', 'release-url', 'npm-id', 'integrity', 'commit']) {
+    assert.ok(publish.includes('needs.delivery.outputs.' + output + ' || needs.recover.outputs.' + output));
+  }
 });
 
 test('version preparation synchronizes all package version markers', async () => {
