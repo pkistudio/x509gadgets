@@ -1,171 +1,65 @@
 # npm Publishing
 
-## Package and workflow
+The existing public package `@pkistudio/x509gadgets` uses
+[Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) through GitHub
+Actions. Review the package settings as an npm maintainer before the next
+version increase.
 
-The public package name is `@pkistudio/x509gadgets`. Publication is performed
-only by the manually dispatched **Publish to npm** workflow. It never calculates
-or commits a version: an existing published stable GitHub Release is the source
-of truth, and the workflow checks out that exact numeric tag.
-
-Before publishing, the workflow verifies the package name and version, rejects
-an already published version, installs from the lockfile, runs tests and strict
-TypeScript checks, builds `dist`, displays `npm pack --dry-run`, and rejects
-unexpected tracked changes. After publishing, it waits for the exact version to
-be readable from the npm registry.
-
-## Initial npm setup in detail
-
-At the time this automation was added, `npm view @pkistudio/x509gadgets version`
-returned `E404`, so the package had not yet been created. npm Trusted Publishing
-is configured from an existing package's settings; therefore the first publish
-uses one temporary granular access token.
-
-### 1. Prepare the npm account and scope
-
-1. Sign in to `https://www.npmjs.com/` as the maintainer that owns or can publish
-   to the `@pkistudio` scope.
-2. Verify the account email address.
-3. Enable account two-factor authentication and save recovery codes securely.
-4. Confirm the account can already maintain `@pkistudio/dereditor`; the npm
-   scope and GitHub organization are administered independently even though
-   they have the same name.
-5. Confirm the package is still absent:
-
-   ```sh
-   npm view @pkistudio/x509gadgets version
-   ```
-
-   Continue with bootstrap only when this returns `E404`. If it returns a
-   version, do not reuse the bootstrap path; inspect package ownership and use
-   Trusted Publishing.
-
-### 2. Create the GitHub `npm` environment
-
-1. Open `pkistudio/x509gadgets` → **Settings → Environments**.
-2. Create an environment named exactly `npm`.
-3. Under deployment branches and tags, allow only branch `main`.
-4. Leave required reviewers, wait timer, and custom protection rules unset.
-5. Do not add repository-wide npm secrets. The bootstrap secret belongs only
-   to this environment.
-
-### 3. Create the one-time bootstrap token
-
-1. On npmjs.com, open the account menu → **Access Tokens** → **Generate New
-   Token** and choose a granular token.
-2. Give it an explicit name such as `x509gadgets-first-publish` and the shortest
-   practical expiration.
-3. Enable **Bypass two-factor authentication** because GitHub Actions cannot
-   answer an interactive OTP prompt.
-4. Under **Packages and scopes**, choose **Read and write** and restrict the
-   token to the `@pkistudio` scope. Do not grant unrelated packages.
-5. Leave npm organization-management permission at **No access**; organization
-   permission does not grant package publication permission.
-6. Avoid an IP allowlist unless it covers GitHub-hosted runner addresses.
-7. Generate the token and copy it immediately; npm will not show the full value
-   again.
-8. In the GitHub `npm` environment, create the environment secret `NPM_TOKEN`
-   containing that token.
-
-Never put the token in `.npmrc`, a repository secret, a workflow file, a shell
-command, an issue, or a pull request.
-
-### 4. Create the first GitHub Release
-
-The initial publication used GitHub Release `0.1.0`. For a new package using
-this bootstrap procedure, first synchronize its version metadata as described
-in [the release process](release-process.md). The exact `main` commit must have
-a successful Pages deploy before the Release is created.
-
-### 5. Run the first npm publication
-
-Open **Actions → Publish to npm → Run workflow** and enter:
-
-| Input | Initial value |
+| Trusted publisher setting | Value |
 | --- | --- |
-| Branch | `main` |
-| `version` | `0.1.0` |
-| `authentication` | `token-bootstrap` |
-| `confirmation` | `NPM_RELEASE` |
-
-After it succeeds, verify independently:
-
-```sh
-npm view @pkistudio/x509gadgets@0.1.0 version
-npm view @pkistudio/x509gadgets@0.1.0 dist.tarball
-npm install @pkistudio/x509gadgets@0.1.0
-```
-
-Also confirm the npm package page marks the package public. Scoped packages are
-private by default, so the workflow always uses `npm publish --access public`.
-
-## Configure Trusted Publishing after bootstrap
-
-Once the package page exists, open
-**npmjs.com → @pkistudio/x509gadgets → Settings → Trusted publishing**, choose
-GitHub Actions, and enter these exact case-sensitive values:
-
-| Field | Value |
-| --- | --- |
+| Provider | GitHub Actions |
 | Organization or user | `pkistudio` |
 | Repository | `x509gadgets` |
 | Workflow filename | `npm-publish.yml` |
 | Environment name | `npm` |
 | Allowed action | `npm publish` |
 
-The workflow runs on a GitHub-hosted runner, grants `id-token: write`, and
-installs an OIDC-capable npm CLI. Do not rename the workflow file or environment
-without updating npm's Trusted Publisher configuration.
+In GitHub, open **Settings → Environments → npm → Deployment branches and
+tags**. Select **Selected branches and tags** and add only the **Branch**
+`main`. Leave tag rules empty. Keep the environment free of manual gates for
+unattended delivery. Both automatic and recovery jobs run from `main`.
 
-For the next release, select `authentication: trusted`. After that publication
-succeeds:
+Use a GitHub-hosted runner and OIDC. No npm secret is required. Revoke obsolete
+bootstrap credentials after confirming the trusted publisher. When adding a
+new publisher, check npm's activation deadline and make the first authorized
+publication within that window. npm automatically generates provenance for
+eligible public repositories. For a private repository, provenance is not generated.
 
-1. delete `NPM_TOKEN` from the GitHub `npm` environment;
-2. revoke the bootstrap granular token on npmjs.com; and
-3. under package **Settings → Publishing access**, select **Require two-factor
-   authentication and disallow tokens**.
+## Automatic publication
 
-The disallow-tokens setting does not block OIDC Trusted Publishing. npm
-automatically adds provenance for a public package published from this public
-GitHub repository through Trusted Publishing.
+Merge the reviewed, synchronized `X.Y.Z` increase into `main`. The product's
+`npm-publish.yml` calls `pages.yml`. The read-only build tests and packs the
+product once for delivery, retaining the tarball as `npm-package-*`. Pull
+requests only validate artifacts. An unchanged version updates Pages only.
 
-## Normal publication
+After verifying Pages, the release tag and the public downloads, the same run
+starts a separate job in the `npm` environment. This job verifies the exact
+release commit, package name, version, repository and SHA-512. It publishes
+the staged tarball with lifecycle scripts disabled and compares the public
+package download, registry integrity and `latest` tag with the tested build.
+See the [shared actions](https://github.com/pkistudio/managedrules/blob/main/docs/npm-release.md).
 
-1. Prepare and merge the next version metadata.
-2. Wait for Pages deployment of that exact `main` commit.
-3. Verify the automatic GitHub Release and its downloads for that commit.
-4. Run **Publish to npm** for that version with `authentication: trusted` and
-   `confirmation: NPM_RELEASE`.
-5. Verify the exact version from npm.
+## npm-only recovery
 
-The separate npm workflow still requires explicit confirmation.
-
-### Dispatching from an agent Codespace
-
-After the stable GitHub Release succeeds, the agent uses the same dedicated
-Codespaces secret `X509GADGETS_GH_TOKEN` to dispatch npm Trusted Publishing:
+A failed npm job leaves the existing Pages deployment and GitHub Release
+intact. Correct the cause and retry failed jobs while the artifact is available
+(seven days). For an existing, stable GitHub Release, an authorized maintainer
+can instead choose **Actions → Pages, GitHub Release and npm → Run workflow**
+on `main`. Enter the bare version (or leave blank for the latest release),
+select `trusted` and type `NPM_RELEASE` exactly.
 
 ```sh
-GH_TOKEN="$X509GADGETS_GH_TOKEN" \
-  gh workflow run npm-publish.yml \
-  --repo pkistudio/x509gadgets \
-  --ref main \
-  -f version=0.2.2 \
-  -f authentication=trusted \
-  -f confirmation=NPM_RELEASE
+gh workflow run npm-publish.yml --repo pkistudio/x509gadgets --ref main \
+  -f version=X.Y.Z -f authentication=trusted -f confirmation=NPM_RELEASE
 ```
 
-Use the exact existing GitHub Release version; the example version is
-illustrative. `X509GADGETS_GH_TOKEN` only authorizes the workflow dispatch. It
-does not authenticate to npm and must not be copied into the `npm` environment.
-The workflow obtains its npm credential through OIDC Trusted Publishing. The
-agent must wait for the run to succeed, verify the exact version from the npm
-registry, and confirm that npm `latest`, the Release tag, Pages, and `main`
-refer to the intended release.
+Replace `X.Y.Z` with the published tag. Recovery verifies and rebuilds that
+tag in a read-only job before the privileged job runs. It does not change
+Pages, tags or GitHub Releases. A matching version already at `latest` is
+verified without a second upload. A conflicting tarball, a newer published
+version or an unexpected dist-tag requires investigation. Never overwrite an
+existing version. Check the workflow summary and verify the public metadata.
 
-Official npm references:
-
-- [Creating and publishing scoped public packages](https://docs.npmjs.com/creating-and-publishing-scoped-public-packages/)
-- [Creating and viewing granular access tokens](https://docs.npmjs.com/creating-and-viewing-access-tokens/)
-- [Configuring two-factor authentication](https://docs.npmjs.com/configuring-two-factor-authentication/)
-- [Trusted publishing for npm packages](https://docs.npmjs.com/trusted-publishers/)
-- [Requiring 2FA and disallowing tokens](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification/)
+```sh
+npm view @pkistudio/x509gadgets@latest version dist.integrity --registry=https://registry.npmjs.org/
+```
